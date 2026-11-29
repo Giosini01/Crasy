@@ -89,16 +89,16 @@ class LivelloAttuale {
   bool get ultimo => xpA == null;
 }
 
+/// **Le regole del gioco: traguardi e livelli.**
+///
+/// Le sfide del giorno non ci sono piu' (29 novembre 2026): erano quattro su
+/// sei, ogni giorno le stesse, e dopo una settimana non chiedevano piu' niente
+/// a nessuno. Restano i traguardi, che non scadono, e gli XP che portano. Il
+/// campo `giornaliere` che un server vecchio scrivesse ancora si ignora.
 class RegoleDelGioco {
-  const RegoleDelGioco({
-    required this.giornaliere,
-    required this.permanenti,
-    required this.livelli,
-  });
+  const RegoleDelGioco({required this.permanenti, required this.livelli});
 
   factory RegoleDelGioco.fromMap(Map<String, dynamic> dati) {
-    final giorno = dati['giornaliere'];
-    final elenco = giorno is Map ? giorno['elenco'] : null;
     final livelli = <LivelloDefinito>[];
     final grezzi = dati['livelli'];
 
@@ -117,7 +117,6 @@ class RegoleDelGioco {
     }
 
     return RegoleDelGioco(
-      giornaliere: _sfide(elenco),
       permanenti: _sfide(dati['permanenti']),
       livelli: livelli.isEmpty
           ? const [LivelloDefinito(numero: 1, nome: 'Novizio', xp: 0)]
@@ -125,19 +124,8 @@ class RegoleDelGioco {
     );
   }
 
-  final List<SfidaDefinita> giornaliere;
   final List<SfidaDefinita> permanenti;
   final List<LivelloDefinito> livelli;
-
-  SfidaDefinita? giornaliera(String id) {
-    for (final sfida in giornaliere) {
-      if (sfida.id == id) {
-        return sfida;
-      }
-    }
-
-    return null;
-  }
 
   /// Il livello per una quantita' di XP: la stessa regola del server
   /// (`livelloDi` in `functions/gioco_regole.js`).

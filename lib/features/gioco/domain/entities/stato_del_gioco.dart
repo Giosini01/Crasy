@@ -11,38 +11,23 @@ class StatoDelGioco {
     this.sfideCompletate = 0,
     this.contatori = const {},
     this.completate = const {},
-    this.giorno = '',
-    this.scelteDiOggi = const [],
-    this.contatoriDiOggi = const {},
-    this.completateOggi = const {},
   });
 
   factory StatoDelGioco.fromMap(Map<String, dynamic> dati) {
-    final oggi = dati['oggi'];
-    final diOggi = oggi is Map
-        ? Map<String, dynamic>.from(oggi)
-        : const <String, dynamic>{};
-
     return StatoDelGioco(
       xp: _intero(dati['xp']),
       livello: _intero(dati['livello'], ripiego: 1),
       sfideCompletate: _intero(dati['sfideCompletate']),
       contatori: _numeri(dati['contatori']),
       completate: _chiavi(dati['completate']),
-      giorno: dati['giorno'] as String? ?? '',
-      scelteDiOggi: [
-        for (final id in (diOggi['scelte'] as List?) ?? const [])
-          if (id is String) id,
-      ],
-      contatoriDiOggi: _numeri(diOggi['contatori']),
-      completateOggi: _chiavi(diOggi['completate']),
     );
   }
 
   final int xp;
   final int livello;
 
-  /// Quante sfide ha fatto, di tutti i giorni e di sempre.
+  /// Quanti traguardi ha raggiunto. Conta anche le sfide del giorno fatte
+  /// prima che venissero tolte: sono XP guadagnati, e restano.
   final int sfideCompletate;
 
   /// I contatori di sempre: quante foto, quante fiamme...
@@ -50,13 +35,6 @@ class StatoDelGioco {
 
   /// I traguardi raggiunti.
   final Set<String> completate;
-
-  /// Il giorno delle sfide qui sotto, in Italia: `2026-12-02`.
-  final String giorno;
-
-  final List<String> scelteDiOggi;
-  final Map<String, int> contatoriDiOggi;
-  final Set<String> completateOggi;
 }
 
 int _intero(Object? valore, {int ripiego = 0}) =>
@@ -109,7 +87,8 @@ class PremioXp {
   final String titolo;
   final int xp;
 
-  /// Un traguardo di sempre, non una sfida del giorno.
+  /// Un traguardo di sempre. Falso solo sui premi delle vecchie sfide del
+  /// giorno, che possono ancora arrivare da un server non aggiornato.
   final bool permanente;
   final int livelloDopo;
 }

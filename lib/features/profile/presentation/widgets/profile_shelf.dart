@@ -32,9 +32,12 @@ import 'package:go_router/go_router.dart';
 /// dentro la sua cornice, che si gira in mano e si colleziona. E si oppone a
 /// LANCIATE senza bisogno di spiegazioni — una l'hai vinta, l'altra l'hai
 /// fatta fare.
+///
+/// **Le figurine non sono piu' una mensola.** Le vittorie stanno in cima, nelle
+/// imprese (`ImpreseStrip`), e tutte insieme si aprono da "vedi tutte": tenerle
+/// anche qui sotto voleva dire mostrare due volte la stessa cosa.
 enum ProfileShelf {
   live('IN GARA'),
-  trophies('FIGURINE'),
   commissioned('LANCIATE');
 
   const ProfileShelf(this.label);
@@ -47,11 +50,17 @@ class ProfileShelfTabs extends StatelessWidget {
   const ProfileShelfTabs({
     required this.selected,
     required this.onPick,
+    this.conti = const {},
     super.key,
   });
 
   final ProfileShelf selected;
   final void Function(ProfileShelf shelf) onPick;
+
+  /// **Quante cose ci sono in ogni mensola**, accanto al nome: "FIGURINE 3".
+  /// Si sa prima di toccare dove c'e' qualcosa da guardare. Senza numero (non
+  /// ancora arrivato, o zero) resta solo il nome.
+  final Map<ProfileShelf, int> conti;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +82,9 @@ class ProfileShelfTabs extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(right: AppSpacing.md),
                 child: Text(
-                  shelf.label,
+                  (conti[shelf] ?? 0) > 0
+                      ? '${shelf.label} ${conti[shelf]}'
+                      : shelf.label,
                   style: context.texts.labelSmall?.copyWith(
                     color: shelf == selected
                         ? palette.accent

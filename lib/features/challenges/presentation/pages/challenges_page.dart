@@ -11,6 +11,8 @@ import 'package:crasy/features/challenges/domain/entities/challenge_entry.dart';
 import 'package:crasy/features/challenges/domain/entities/challenge_sort.dart';
 import 'package:crasy/features/challenges/presentation/providers/challenge_providers.dart';
 import 'package:crasy/features/challenges/presentation/widgets/challenge_card.dart';
+import 'package:crasy/features/classifiche/domain/classifiche.dart';
+import 'package:crasy/features/classifiche/presentation/providers/classifiche_providers.dart';
 import 'package:crasy/features/friends/presentation/providers/friends_providers.dart';
 import 'package:crasy/features/friends/presentation/widgets/followed_entry.dart';
 import 'package:crasy/features/friends/presentation/widgets/suggested_drawer.dart';
@@ -158,11 +160,33 @@ class ChallengesPage extends ConsumerWidget {
                                       // lasciarla scivolare in mezzo alle altre
                                       // perche' ha il premio basso vorrebbe dire
                                       // togliere l'unica cosa che la rende tale.
-                                      challenges: ordina([
-                                        for (final challenge in items)
-                                          if (challenge.id != oggi?.id)
-                                            challenge,
-                                      ], ref.watch(challengeSortProvider)),
+                                      challenges: ordina(
+                                        [
+                                          for (final challenge in items)
+                                            if (challenge.id != oggi?.id)
+                                              challenge,
+                                        ],
+                                        ref.watch(challengeSortProvider),
+                                        // Il trend e le fiamme li conta il
+                                        // server; chi segui e dove sei gia'
+                                        // li sa l'app. Vedi `ordina`.
+                                        tendenza:
+                                            ref
+                                                .watch(tendenzaProvider)
+                                                .valueOrNull ??
+                                            Tendenza.vuota,
+                                        seguiti: ref
+                                            .watch(followedIdsProvider)
+                                            .toSet(),
+                                        giaInGara: {
+                                          for (final entry
+                                              in ref
+                                                      .watch(myEntriesProvider)
+                                                      .valueOrNull ??
+                                                  const <ChallengeEntry>[])
+                                            entry.challengeId,
+                                        },
+                                      ),
                                     ),
                             ),
                             // **Una riga, non le foto.** Le gare finite hanno una
@@ -353,104 +377,108 @@ Future<void> _apriLaScelta(BuildContext context, WidgetRef ref) {
           builder: (context, ref, _) {
             final scelta = ref.watch(challengeSortProvider);
 
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.page,
-                    AppSpacing.lg,
-                    AppSpacing.page,
-                    AppSpacing.sm,
-                  ),
-                  child: Text(
-                    'IN CHE ORDINE',
-                    style: context.texts.labelSmall?.copyWith(
-                      color: palette.accent,
-                    ),
-                  ),
-                ),
-                // **Grasse e spaziate, come i titoli dell'app.**
-                //
-                // Erano scritte con il carattere del testo normale, che qui
-                // dentro serve a leggere delle frasi: cinque voci brevi, tutte
-                // uguali e sottili, si leggono come un elenco di parole invece
-                // che come cinque comandi. Il peso forte e le lettere larghe
-                // sono gli stessi di SEGUITI · GLOBALE, e sono il motivo per
-                // cui quelle si riconoscono a colpo d'occhio.
-                for (final come in ChallengeSort.values)
-                  ListTile(
-                    title: Text(
-                      come.label,
-                      style: context.texts.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                        color: come == scelta
-                            ? palette.accent
-                            : palette.textPrimary,
-                      ),
-                    ),
-                    trailing: come == scelta
-                        ? Icon(Icons.check_rounded, color: palette.accent)
-                        : null,
-                    onTap: () {
-                      ref.read(challengeSortProvider.notifier).state = come;
-                      // Si chiude da solo: la lista dietro e' gia' cambiata, e
-                      // tenere aperto il foglio su una cosa gia' fatta
-                      // costringe a un secondo gesto per vedere il risultato
-                      // del primo.
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                // **Ripristina: torna all'ordine di sempre.**
-                //
-                // Esiste perche' "in scadenza" e' una delle cinque voci e non
-                // si legge come il ritorno a com'era: chi ha toccato tre
-                // ordinamenti di fila non sa piu' quale fosse quello di
-                // partenza, e senza una via d'uscita scritta resta con la home
-                // in un ordine che non ha scelto davvero.
-                //
-                // Spento quando non c'e' niente da ripristinare: un tasto che
-                // si puo' premere e non fa niente insegna a non fidarsi dei
-                // tasti.
-                if (scelta != ChallengeSort.inScadenza)
+            // **Si scorre.** Le scelte sono nove, e su un telefono piccolo con
+            // il testo ingrandito non stanno tutte in uno schermo.
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.page,
-                      AppSpacing.xs,
+                      AppSpacing.lg,
                       AppSpacing.page,
-                      0,
+                      AppSpacing.sm,
                     ),
-                    child: GestureDetector(
-                      onTap: () {
-                        ref.read(challengeSortProvider.notifier).state =
-                            ChallengeSort.inScadenza;
-                        Navigator.of(context).pop();
-                      },
-                      behavior: HitTestBehavior.opaque,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.refresh_rounded,
-                            size: 16,
-                            color: palette.textFaint,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            'RIPRISTINA',
-                            style: context.texts.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
-                              color: palette.textFaint,
-                            ),
-                          ),
-                        ],
+                    child: Text(
+                      'IN CHE ORDINE',
+                      style: context.texts.labelSmall?.copyWith(
+                        color: palette.accent,
                       ),
                     ),
                   ),
-                const SizedBox(height: AppSpacing.lg),
-              ],
+                  // **Grasse e spaziate, come i titoli dell'app.**
+                  //
+                  // Erano scritte con il carattere del testo normale, che qui
+                  // dentro serve a leggere delle frasi: cinque voci brevi, tutte
+                  // uguali e sottili, si leggono come un elenco di parole invece
+                  // che come cinque comandi. Il peso forte e le lettere larghe
+                  // sono gli stessi di SEGUITI · GLOBALE, e sono il motivo per
+                  // cui quelle si riconoscono a colpo d'occhio.
+                  for (final come in ChallengeSort.values)
+                    ListTile(
+                      title: Text(
+                        come.label,
+                        style: context.texts.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                          color: come == scelta
+                              ? palette.accent
+                              : palette.textPrimary,
+                        ),
+                      ),
+                      trailing: come == scelta
+                          ? Icon(Icons.check_rounded, color: palette.accent)
+                          : null,
+                      onTap: () {
+                        ref.read(challengeSortProvider.notifier).state = come;
+                        // Si chiude da solo: la lista dietro e' gia' cambiata, e
+                        // tenere aperto il foglio su una cosa gia' fatta
+                        // costringe a un secondo gesto per vedere il risultato
+                        // del primo.
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                  // **Ripristina: torna all'ordine di sempre.**
+                  //
+                  // Esiste perche' "in scadenza" e' una delle cinque voci e non
+                  // si legge come il ritorno a com'era: chi ha toccato tre
+                  // ordinamenti di fila non sa piu' quale fosse quello di
+                  // partenza, e senza una via d'uscita scritta resta con la home
+                  // in un ordine che non ha scelto davvero.
+                  //
+                  // Spento quando non c'e' niente da ripristinare: un tasto che
+                  // si puo' premere e non fa niente insegna a non fidarsi dei
+                  // tasti.
+                  if (scelta != ChallengeSort.inScadenza)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.page,
+                        AppSpacing.xs,
+                        AppSpacing.page,
+                        0,
+                      ),
+                      child: GestureDetector(
+                        onTap: () {
+                          ref.read(challengeSortProvider.notifier).state =
+                              ChallengeSort.inScadenza;
+                          Navigator.of(context).pop();
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.refresh_rounded,
+                              size: 16,
+                              color: palette.textFaint,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Text(
+                              'RIPRISTINA',
+                              style: context.texts.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                                color: palette.textFaint,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+              ),
             );
           },
         ),

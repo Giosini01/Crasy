@@ -1,9 +1,23 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:crasy/core/services/firebase/firebase_providers.dart';
 import 'package:crasy/firebase_options.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import 'firebase_bootstrap_result.dart';
+
+/// **Gli emulatori di Firebase, per provare in locale.**
+///
+/// Vale solo per una build fatta con `--dart-define=CRASY_EMULATORI=true`, ed e'
+/// una costante: in tutte le altre build il compilatore toglie questo codice
+/// dal pacchetto, e l'app non sa nemmeno che gli emulatori esistono. Il
+/// progetto e' `demo-crasy`, che per Firebase vuol dire "mai la produzione":
+/// nessun dato vero, nessuna funzione vera, niente che esca dal computer.
+/// Vedi `functions/tool/semina_demo.js`.
+const bool usaGliEmulatori = bool.fromEnvironment('CRASY_EMULATORI');
 
 abstract final class FirebaseBootstrap {
   static Future<FirebaseBootstrapResult> initialize() async {
@@ -13,8 +27,17 @@ abstract final class FirebaseBootstrap {
 
     try {
       await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
+        options: usaGliEmulatori
+            ? DefaultFirebaseOptions.currentPlatform.copyWith(
+                projectId: 'demo-crasy',
+              )
+            : DefaultFirebaseOptions.currentPlatform,
       );
+
+      if (usaGliEmulatori) {
+        await _collegaGliEmulatori();
+      }
+
       await _rememberTheSession();
       return const FirebaseBootstrapResult.configured();
     } on Exception catch (error) {
@@ -42,6 +65,19 @@ abstract final class FirebaseBootstrap {
   /// era un sito nuovo e l'accesso ripartiva da zero. Non era una dimenticanza
   /// del codice: era l'indirizzo. Su un dominio stabile il problema non esiste
   /// piu'.
+  static Future<void> _collegaGliEmulatori() async {
+    const dove = 'localhost';
+
+    await FirebaseAuth.instance.useAuthEmulator(dove, 9099);
+    FirebaseFirestore.instance.useFirestoreEmulator(dove, 8080);
+    FirebaseFunctions.instanceFor(
+      region: 'europe-west8',
+    ).useFunctionsEmulator(dove, 5001);
+    await FirebaseStorage.instanceFor(
+      bucket: magazzinoFoto,
+    ).useStorageEmulator(dove, 9199);
+  }
+
   static Future<void> _rememberTheSession() async {
     if (!kIsWeb) {
       return;

@@ -181,3 +181,31 @@ Quello che abbiamo fatto e' rendere vere, nel prodotto, le cose che l'esclusione
 richiede: opera realizzata su commissione, criteri dichiarati prima e non
 modificabili dopo, partecipazione gratuita, nessuna casualita', diritti
 dell'autore scritti. Se poi tanto basti, lo dice qualcun altro.
+
+---
+
+## La promozione inviti (da far valutare prima di accenderla)
+
+Dal 29 novembre 2026 l'app ha un programma inviti (`functions/inviti.js`). Il
+codice personale e il conteggio degli inviti sono sempre attivi; la **promozione**
+— 5 euro a chi porta 5 amici validi e lancia una missione pubblica pagata, **solo
+per i primi 50** — e' scritta ma **spenta**, e si accende dal pannello.
+
+E' CRASY a dare il bonus per farsi conoscere: e' molto vicino a una **operazione a
+premio** come la descrive il DPR 430/2001, che di solito chiede comunicazione al
+Ministero e cauzione. Le domande:
+
+1. Un bonus in denaro (o in credito da spendere nell'app) per chi porta nuovi
+   iscritti e' un'operazione a premio? Cambia qualcosa se e' solo credito non
+   prelevabile, da usare per lanciare missioni?
+2. Che trattamento fiscale ha il bonus per chi lo riceve, e chi deve trattenere?
+3. Le condizioni scritte nell'app (`condizioniDellaPromozione` in
+   `lib/features/inviti/presentation/pages/invita_amici_page.dart`) bastano come
+   regolamento, o serve un regolamento depositato?
+4. "Chi ha invitato chi" e' un dato nuovo: va scritto nell'informativa privacy
+   prima di accendere la promozione.
+
+Oggi il bonus si registra nell'estratto conto come credito promozionale, **fuori dal
+saldo e non prelevabile**: nessun euro esce da CRASY finche' queste risposte non ci
+sono.
+

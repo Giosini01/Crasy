@@ -9,7 +9,10 @@ import 'package:crasy/features/gioco/presentation/widgets/gioco_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// **Le sfide: quelle di oggi e i traguardi di sempre.**
+/// **Le sfide: il livello e i traguardi di sempre.**
+///
+/// Le sfide del giorno non ci sono piu': erano ogni giorno le stesse quattro.
+/// Restano i traguardi, che non scadono.
 ///
 /// Non c'e' nessun tasto "fatto": le sfide si completano giocando. Una foto
 /// approvata, una fiamma, un'amicizia — il server le conta mentre succedono,
@@ -27,14 +30,13 @@ class _SfidePageState extends ConsumerState<SfidePage> {
   void initState() {
     super.initState();
 
-    // **Ogni volta che si apre, il giorno lo chiede al server.** Chi ha
-    // lasciato l'app aperta da ieri sera trova le sfide di oggi, non quelle
-    // di ieri; e l'orologio del telefono non c'entra.
+    // **Ogni volta che si apre, il gioco si apre sul server**: chi non ha
+    // ancora giocato trova regole e livello gia' scritti.
     Future(() async {
       try {
         await ref.read(giocoRepositoryProvider)?.apri();
       } on Object {
-        // Senza rete si vede l'ultima giornata salvata.
+        // Senza rete si vede quello che c'era.
       }
     });
   }
@@ -44,7 +46,6 @@ class _SfidePageState extends ConsumerState<SfidePage> {
     final regole = ref.watch(regoleDelGiocoProvider);
     final stato = ref.watch(statoDelGiocoProvider);
     final livello = ref.watch(livelloAttualeProvider);
-    final oggi = ref.watch(sfideDiOggiProvider);
     final traguardi = ref.watch(traguardiProvider);
     final caricando =
         (!regole.hasValue && !regole.hasError) ||
@@ -82,18 +83,10 @@ class _SfidePageState extends ConsumerState<SfidePage> {
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   _Titolo(
-                    'OGGI',
-                    '${oggi.where((s) => s.stato == StatoSfida.completata).length}'
-                        '/${oggi.length} · cambiano a mezzanotte',
-                  ),
-                  if (oggi.isEmpty)
-                    const _Vuoto('Le sfide di oggi stanno arrivando.')
-                  else
-                    for (final voce in oggi) SfidaCard(voce: voce),
-                  const SizedBox(height: AppSpacing.xl),
-                  const _Titolo(
                     'TRAGUARDI',
-                    'Non scadono: quello che fai resta.',
+                    '${traguardi.where((s) => s.stato == StatoSfida.completata).length}'
+                        '/${traguardi.length} · non scadono: quello che fai '
+                        'resta.',
                   ),
                   if (traguardi.isEmpty)
                     const _Vuoto('Nessun traguardo, per ora.')

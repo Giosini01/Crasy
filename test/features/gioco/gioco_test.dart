@@ -45,48 +45,6 @@ void main() {
     });
   });
 
-  group('le sfide di oggi', () {
-    test('da fare, in corso, fatta: come le ha scelte il server', () {
-      final stato = StatoDelGioco.fromMap({
-        'xp': 20,
-        'giorno': '2026-12-02',
-        'oggi': {
-          'scelte': ['prima_foto', 'social', 'nuovo_amico', 'sparita'],
-          'contatori': {'foto': 1, 'fiammeDate': 2},
-          'completate': {'prima_foto': 1},
-        },
-      });
-
-      final oggi = sfideDiOggi(regole, stato);
-
-      // Quella tolta dal pannello a meta' giornata non si mostra.
-      expect(oggi.map((s) => s.sfida.id), [
-        'prima_foto',
-        'social',
-        'nuovo_amico',
-      ]);
-      expect(oggi.map((s) => s.stato), [
-        StatoSfida.completata,
-        StatoSfida.inCorso,
-        StatoSfida.daFare,
-      ]);
-      expect(oggi[1].progresso, 2);
-      expect(oggi[1].frazione, 0.4);
-    });
-
-    test('il progresso non va mai oltre l obiettivo', () {
-      final stato = StatoDelGioco.fromMap({
-        'oggi': {
-          'scelte': ['social'],
-          'contatori': {'fiammeDate': 12},
-          'completate': <String, Object>{},
-        },
-      });
-
-      expect(sfideDiOggi(regole, stato).single.progresso, 5);
-    });
-  });
-
   group('i traguardi', () {
     test('si sblocca solo il primo non fatto di ogni cosa', () {
       final stato = StatoDelGioco.fromMap({
@@ -110,12 +68,37 @@ void main() {
     });
   });
 
+  test('le vecchie sfide del giorno scritte dal server si ignorano', () {
+    final conVecchie = RegoleDelGioco.fromMap({
+      'giornaliere': {
+        'quante': 4,
+        'elenco': [
+          {
+            'id': 'prima_foto',
+            'titolo': 'Prima foto',
+            'descrizione': 'Manda una foto',
+            'metrica': 'foto',
+            'obiettivo': 1,
+            'xp': 20,
+          },
+        ],
+      },
+      'permanenti': const <Object>[],
+      'livelli': const [
+        {'nome': 'Novizio', 'xp': 0},
+        {'nome': 'Curioso', 'xp': 100},
+      ],
+    });
+
+    expect(conVecchie.permanenti, isEmpty);
+    expect(conVecchie.livelli, hasLength(2));
+  });
+
   test('uno stato mai scritto e un premio si leggono senza rompersi', () {
     final vuoto = StatoDelGioco.fromMap(const {});
 
     expect(vuoto.xp, 0);
     expect(vuoto.livello, 1);
-    expect(vuoto.scelteDiOggi, isEmpty);
 
     final premio = PremioXp.fromMap('p_fotografo', {
       'titolo': 'Fotografo',

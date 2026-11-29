@@ -285,8 +285,7 @@ export async function mostraPersona(contenuto, parametri, ancoraQui) {
         ${gioco
           ? html`<div class="numeri">
               <div class="numero"><div class="occhiello occhiello--rosso">Livello</div><div class="numero__cifra">${numero(gioco.livello)}</div><div class="numero__nota">${numero(gioco.xp)} XP</div></div>
-              <div class="numero"><div class="occhiello">Sfide completate</div><div class="numero__cifra">${numero(gioco.sfideCompletate)}</div><div class="numero__nota">${numero(gioco.traguardi.length)} traguardi</div></div>
-              <div class="numero"><div class="occhiello">Oggi</div><div class="numero__cifra">${numero(gioco.oggi.completate.length)}/${numero(gioco.oggi.scelte.length)}</div><div class="numero__nota">${gioco.giorno}</div></div>
+              <div class="numero"><div class="occhiello">Traguardi</div><div class="numero__cifra">${numero(gioco.sfideCompletate)}</div><div class="numero__nota">${numero(gioco.traguardi.length)} traguardi</div></div>
               ${Object.entries(gioco.contatori).map(
                 ([cosa, quanto]) => html`<div class="numero"><div class="occhiello">${cosa}</div><div class="numero__cifra">${numero(quanto)}</div></div>`
               )}

@@ -1,8 +1,10 @@
 'use strict';
 
-// Il gioco: sfide del giorno, traguardi, XP e livelli. Qui si prova la logica
-// senza database: chi conta cosa, quando un premio si da', e che non si dia
-// mai due volte.
+// Il gioco: traguardi, XP e livelli. Qui si prova la logica senza database:
+// chi conta cosa, quando un premio si da', e che non si dia mai due volte.
+//
+// Le sfide del giorno sono state tolte il 29 novembre 2026: le prove qui sotto
+// controllano anche che non tornino da una configurazione vecchia.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,23 +15,15 @@ const REGOLE = g.valida(require('../dati/gioco.json'));
 const OGGI = '2026-12-02';
 const DOMANI = '2026-12-03';
 
-/** Regole piccole e prevedibili: ogni giorno le stesse tre sfide. */
+/** Regole piccole e prevedibili. */
 const PICCOLE = g.valida({
-  giornaliere: {
-    quante: 3,
-    elenco: [
-      { id: 'una_foto', gruppo: 'foto', titolo: 'Una foto', descrizione: 'x', metrica: 'foto', obiettivo: 1, xp: 20 },
-      { id: 'tre_fiamme', gruppo: 'fiamme', titolo: 'Tre fiamme', descrizione: 'x', metrica: 'fiammeDate', obiettivo: 3, xp: 10 },
-      { id: 'un_amico', gruppo: 'amici', titolo: 'Un amico', descrizione: 'x', metrica: 'amici', obiettivo: 1, xp: 30 },
-    ],
-  },
   permanenti: [
     { id: 'due_foto', titolo: 'Due foto', descrizione: 'x', metrica: 'foto', obiettivo: 2, xp: 50 },
     { id: 'serie_tre', titolo: 'Serie', descrizione: 'x', metrica: 'serieRecord', obiettivo: 3, xp: 40 },
   ],
   livelli: [
     { nome: 'Novizio', xp: 0 },
-    { nome: 'Curioso', xp: 60 },
+    { nome: 'Curioso', xp: 50 },
     { nome: 'Attivo', xp: 200 },
   ],
 });
@@ -50,7 +44,8 @@ function fatto(stato, eventi, { chiave, metrica, attivo = true, oggi = OGGI, reg
 test('le regole di partenza sono valide, e quelle scritte male no', () => {
   assert.equal(REGOLE.livelli.length, 8);
   assert.equal(REGOLE.livelli[0].xp, 0);
-  assert.ok(REGOLE.giornaliere.elenco.length >= 4);
+  assert.equal(REGOLE.giornaliere, undefined, 'le sfide del giorno non ci sono piu\'');
+  assert.ok(REGOLE.permanenti.length >= 10);
 
   const rotte = [
     [{ ...require('../dati/gioco.json'), livelli: [{ nome: 'A', xp: 0 }, { nome: 'B', xp: 0 }] }, /piu' XP/],
@@ -59,9 +54,6 @@ test('le regole di partenza sono valide, e quelle scritte male no', () => {
       { id: 'xx', titolo: 'X', descrizione: 'x', metrica: 'foto', obiettivo: 1, xp: 1 },
       { id: 'xx', titolo: 'Y', descrizione: 'y', metrica: 'foto', obiettivo: 2, xp: 1 },
     ] }, /due volte/],
-    [{ ...require('../dati/gioco.json'), giornaliere: { quante: 2, elenco: [
-      { id: 'serie', titolo: 'S', descrizione: 's', metrica: 'serieRecord', obiettivo: 1, xp: 1 },
-    ] } }, /non si fa in un giorno/],
     [{ ...require('../dati/gioco.json'), permanenti: [{ id: 'xy', titolo: 'X', descrizione: 'x', metrica: 'foto', obiettivo: 1, xp: 999999 }] }, /xp/],
   ];
 
@@ -70,58 +62,49 @@ test('le regole di partenza sono valide, e quelle scritte male no', () => {
   }
 });
 
-test('le sfide di oggi: sempre le stesse per la stessa persona e lo stesso giorno', () => {
-  const a = g.sceltaDelGiorno('anna', OGGI, REGOLE);
-  const b = g.sceltaDelGiorno('anna', OGGI, REGOLE);
+test('le sfide del giorno scritte in una configurazione vecchia si ignorano', () => {
+  const vecchie = g.valida({
+    ...require('../dati/gioco.json'),
+    giornaliere: {
+      quante: 4,
+      elenco: [{ id: 'una_foto', gruppo: 'foto', titolo: 'Una foto', descrizione: 'x', metrica: 'foto', obiettivo: 1, xp: 20 }],
+    },
+  });
 
-  assert.deepEqual(a, b);
-  assert.equal(a.length, REGOLE.giornaliere.quante);
-  assert.equal(new Set(a).size, a.length, 'nessuna due volte');
+  assert.equal(vecchie.giornaliere, undefined);
 
-  // Il gruppo delle foto c'e' sempre, e ogni sfida viene da un gruppo diverso.
-  const gruppi = a.map((id) => REGOLE.giornaliere.elenco.find((v) => v.id === id).gruppo);
+  // E una foto non da' piu' i venti XP della sfida del giorno.
+  const esito = g.applica({ stato: g.statoIniziale(), regole: vecchie, uid: 'anna', oggi: OGGI, metrica: 'foto', delta: 1 });
 
-  assert.ok(gruppi.includes('foto'));
-  assert.equal(new Set(gruppi).size, gruppi.length);
-
-  // Fra persone e giorni diversi la giornata cambia (non per tutti: per molti).
-  const giornate = new Set();
-
-  for (const chi of ['anna', 'bruno', 'carla', 'dino', 'elena']) {
-    for (const giorno of [OGGI, DOMANI, '2026-12-04']) {
-      giornate.add(g.sceltaDelGiorno(chi, giorno, REGOLE).join(','));
-    }
-  }
-
-  assert.ok(giornate.size > 3, `solo ${giornate.size} giornate diverse su 15`);
+  assert.deepEqual(esito.premi, []);
+  assert.equal(esito.stato.xp, 0);
+  assert.deepEqual(esito.stato.oggi.scelte, []);
 });
 
-test('una sfida del giorno fatta da XP una volta sola', () => {
+test('un traguardo da XP una volta sola', () => {
   const eventi = {};
   let stato = g.statoIniziale();
   let esito = fatto(stato, eventi, { chiave: 'foto_g1', metrica: 'foto' });
 
-  assert.deepEqual(esito.premi.map((p) => p.chiave), [`g_${OGGI}_una_foto`]);
-  assert.equal(esito.stato.xp, 20);
+  assert.equal(esito.premi.length, 0, 'una foto non basta per due');
   stato = esito.stato;
 
   // Lo stesso fatto che arriva di nuovo (il server riprova): niente.
   esito = fatto(stato, eventi, { chiave: 'foto_g1', metrica: 'foto' });
   assert.equal(esito.premi.length, 0);
-  assert.equal((esito.stato || stato).xp, 20);
+  assert.equal((esito.stato || stato).contatori.foto, 1);
 
-  // Una seconda foto in un'altra gara: la sfida del giorno e' gia' fatta, ma
-  // arriva il traguardo delle due foto, una volta per sempre.
+  // Una seconda foto in un'altra gara: arriva il traguardo, una volta per sempre.
   esito = fatto(stato, eventi, { chiave: 'foto_g2', metrica: 'foto' });
   assert.deepEqual(esito.premi.map((p) => p.chiave), ['p_due_foto']);
-  assert.equal(esito.stato.xp, 70);
-  assert.equal(esito.stato.sfideCompletate, 2);
+  assert.equal(esito.stato.xp, 50);
+  assert.equal(esito.stato.sfideCompletate, 1);
   stato = esito.stato;
 
   // Una terza: nessun premio nuovo.
   esito = fatto(stato, eventi, { chiave: 'foto_g3', metrica: 'foto' });
   assert.equal(esito.premi.length, 0);
-  assert.equal(esito.stato.xp, 70);
+  assert.equal(esito.stato.xp, 50);
 });
 
 test('una fiamma tolta e rimessa non conta due volte, ne oggi ne domani', () => {
@@ -132,51 +115,52 @@ test('una fiamma tolta e rimessa non conta due volte, ne oggi ne domani', () => 
     stato = fatto(stato, eventi, { chiave: `fiamma_${foto}`, metrica: 'fiammeDate' }).stato;
   }
 
-  assert.equal(stato.oggi.contatori.fiammeDate, 2);
+  assert.equal(stato.contatori.fiammeDate, 2);
 
   // Togliere e rimettere la stessa fiamma: il conto torna dov'era.
   stato = fatto(stato, eventi, { chiave: 'fiamma_f2', metrica: 'fiammeDate', attivo: false }).stato;
-  assert.equal(stato.oggi.contatori.fiammeDate, 1);
+  assert.equal(stato.contatori.fiammeDate, 1);
   stato = fatto(stato, eventi, { chiave: 'fiamma_f2', metrica: 'fiammeDate' }).stato;
-  assert.equal(stato.oggi.contatori.fiammeDate, 2);
-  assert.equal(stato.xp, 0, 'due fiamme non bastano per tre');
+  assert.equal(stato.contatori.fiammeDate, 2);
 
-  // Il giorno dopo, toglierla e rimetterla non fa una sfida del giorno nuova.
+  // Il giorno dopo, lo stesso giro: il totale resta giusto.
   stato = fatto(stato, eventi, { chiave: 'fiamma_f2', metrica: 'fiammeDate', attivo: false, oggi: DOMANI }).stato;
   stato = fatto(stato, eventi, { chiave: 'fiamma_f2', metrica: 'fiammeDate', oggi: DOMANI }).stato;
   assert.equal(stato.giorno, DOMANI);
-  assert.equal(stato.oggi.contatori.fiammeDate || 0, 0);
   assert.equal(stato.contatori.fiammeDate, 2, 'il totale resta giusto');
 });
 
-test('al cambio di giorno le sfide si rinnovano e i traguardi restano', () => {
+test('al cambio di giorno non arriva nessuna sfida del giorno, e i traguardi restano', () => {
   const eventi = {};
-  let stato = fatto(g.statoIniziale(), eventi, { chiave: 'foto_g1', metrica: 'foto' }).stato;
+  const stato = fatto(g.statoIniziale(), eventi, { chiave: 'foto_g1', metrica: 'foto' }).stato;
 
-  assert.ok(stato.oggi.completate.una_foto);
+  assert.deepEqual(stato.oggi.scelte, []);
 
-  // Una settimana senza aprire l'app: si riparte da oggi, non da sette giorni fa.
+  // Una settimana senza aprire l'app: arriva solo il traguardo.
   const fra = '2026-12-09';
   const esito = fatto(stato, eventi, { chiave: 'foto_g2', metrica: 'foto', oggi: fra });
 
   assert.equal(esito.stato.giorno, fra);
-  assert.equal(esito.stato.oggi.contatori.foto, 1);
-  assert.deepEqual(esito.premi.map((p) => p.chiave).sort(), [`g_${fra}_una_foto`, 'p_due_foto']);
+  assert.deepEqual(esito.stato.oggi.scelte, []);
+  assert.deepEqual(esito.premi.map((p) => p.chiave), ['p_due_foto']);
   assert.equal(esito.stato.contatori.foto, 2);
 });
 
-test('una sfida fatta resta fatta anche se il conto poi scende', () => {
+test('un traguardo fatto resta fatto anche se il conto poi scende', () => {
   const eventi = {};
   let stato = fatto(g.statoIniziale(), eventi, { chiave: 'foto_g1', metrica: 'foto' }).stato;
 
-  stato = fatto(stato, eventi, { chiave: 'foto_g1', metrica: 'foto', attivo: false }).stato;
+  stato = fatto(stato, eventi, { chiave: 'foto_g2', metrica: 'foto' }).stato;
+  assert.ok(stato.completate.due_foto);
 
-  assert.equal(stato.oggi.contatori.foto, 0);
-  assert.ok(stato.oggi.completate.una_foto);
-  assert.equal(stato.xp, 20);
+  stato = fatto(stato, eventi, { chiave: 'foto_g2', metrica: 'foto', attivo: false }).stato;
 
-  // E rimandarla non rida' i punti di oggi.
-  const esito = fatto(stato, eventi, { chiave: 'foto_g1', metrica: 'foto' });
+  assert.equal(stato.contatori.foto, 1);
+  assert.ok(stato.completate.due_foto);
+  assert.equal(stato.xp, 50);
+
+  // E rimandarla non rida' i punti.
+  const esito = fatto(stato, eventi, { chiave: 'foto_g2', metrica: 'foto' });
 
   assert.equal(esito.premi.length, 0);
 });
@@ -188,9 +172,9 @@ test('il livello sale con gli XP, e dice quanto manca al prossimo', () => {
   assert.equal(g.livelloDi(12000, REGOLE.livelli).xpA, null);
   assert.equal(g.livelloDi(99999, REGOLE.livelli).nome, 'Leggenda');
 
-  // Una foto (20) + il traguardo delle due foto (50) = 70: si passa a Curioso.
+  // Il traguardo delle due foto (50) porta a Curioso.
   const eventi = {};
-  let stato = fatto(g.statoIniziale(), eventi, { chiave: 'foto_g1', metrica: 'foto' }).stato;
+  const stato = fatto(g.statoIniziale(), eventi, { chiave: 'foto_g1', metrica: 'foto' }).stato;
   const esito = fatto(stato, eventi, { chiave: 'foto_g2', metrica: 'foto' });
 
   assert.equal(esito.livelloPrima, 1);

@@ -20,6 +20,8 @@ import 'package:crasy/features/friends/presentation/pages/who_you_know_page.dart
 import 'package:crasy/features/gioco/presentation/pages/sfide_page.dart';
 import 'package:crasy/features/home/presentation/pages/home_page.dart';
 import 'package:crasy/features/home/presentation/pages/splash_page.dart';
+import 'package:crasy/features/inviti/domain/inviti.dart';
+import 'package:crasy/features/inviti/presentation/pages/invita_amici_page.dart';
 import 'package:crasy/features/legal/presentation/controllers/consent_controller.dart';
 import 'package:crasy/features/legal/presentation/pages/consent_page.dart';
 import 'package:crasy/features/notifications/domain/entities/app_notification.dart';
@@ -58,9 +60,11 @@ import 'package:go_router/go_router.dart';
 /// come accettazione. E torna a chiudersi per tutti quando i testi legali cambiano
 /// versione, perche' un'informativa nuova che nessuno ha mai visto non vale niente.
 ///
-/// **L'account della revisione di Apple la ripassa a ogni accesso**, e riaprendo
-/// l'app no: Apple deve vedere i Termini ogni volta che entra, anche se li aveva
-/// gia' accettati qualcun altro. Vedi `UserProfile.firmaAOgniAccesso`.
+/// **Le regole sono le stesse per tutti gli account, senza eccezioni.** Qui
+/// dentro non si guarda mai *chi* e' entrato per decidere dove mandarlo: Apple
+/// boccia il codice che cambia strada per un account preciso (linea guida
+/// 2.5.19). Il revisore rivede i Termini perche' il server gli toglie la firma,
+/// non perche' l'app lo riconosca. Vedi `conformita_apple.md`.
 final sessionLandingRouteProvider = Provider<String>((ref) {
   final authState = ref.watch(authStateProvider);
   final firmaInSospeso = ref.watch(pendingConsentProvider);
@@ -109,10 +113,8 @@ final sessionLandingRouteProvider = Provider<String>((ref) {
       }
 
       // Chi non ha mai accettato, e chi aveva accettato una versione che nel
-      // frattempo e' stata sostituita. E l'account della revisione di Apple, che
-      // li firma a ogni accesso: vedi `UserProfile.firmaAOgniAccesso`.
-      if (!profile.acceptedLegalVersion(LegalTexts.version) ||
-          !profile.firmaValePerLAccesso(authState.user.lastSignInAt)) {
+      // frattempo e' stata sostituita.
+      if (!profile.acceptedLegalVersion(LegalTexts.version)) {
         // La firma data per registrarsi sta arrivando al server, e fra un
         // istante il profilo lo dira': mostrare i consensi adesso vorrebbe dire
         // farli comparire e sparire a chi li ha appena accettati.
@@ -420,6 +422,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       _pushedRoute(AppRoutes.sfide, (state) => const SfidePage()),
       _pushedRoute(AppRoutes.ledger, (state) => const LedgerPage()),
       _pushedRoute(AppRoutes.tip, (state) => const TipPage()),
+      _pushedRoute(AppRoutes.invita, (state) => const InvitaAmiciPage()),
+      // **Il link d'invito: si annota il codice e si va alle gare.** Il codice
+      // lo prende il controllo d'ingresso qui sotto, prima di qualunque muro:
+      // chi arriva senza account ce l'ha gia' scritto quando si iscrive.
+      GoRoute(
+        path: AppRoutes.invitoInArrivo,
+        redirect: (context, state) => AppRoutes.challenges,
+      ),
       _pushedRoute(
         AppRoutes.payoutDetails,
         (state) => const PayoutDetailsPage(),
@@ -439,6 +449,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // portando via.
       if (location == AppRoutes.emailAction) {
         return null;
+      }
+
+      // Il codice d'invito arrivato con un link si annota subito, prima dei
+      // muri: e' durante l'iscrizione che serve. Vedi `CodiceInvitoInArrivo`.
+      if (location == AppRoutes.invitoInArrivo) {
+        CodiceInvitoInArrivo.annota(state.uri.queryParameters['c']);
       }
 
       // Finche' una porta non e' passata, quella porta e' l'unico posto in cui

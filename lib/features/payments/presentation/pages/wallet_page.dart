@@ -9,6 +9,7 @@ import 'package:crasy/core/widgets/crasy_button.dart';
 import 'package:crasy/core/widgets/empty_state.dart';
 import 'package:crasy/core/widgets/flame_waiting.dart';
 import 'package:crasy/features/challenges/presentation/providers/challenge_providers.dart';
+import 'package:crasy/features/inviti/presentation/providers/inviti_providers.dart';
 import 'package:crasy/features/payments/domain/entities/prize_status.dart';
 import 'package:crasy/features/payments/domain/entities/wallet.dart';
 import 'package:crasy/features/payments/domain/prize_ledger.dart';
@@ -293,6 +294,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
     final spendibile = paymentsEnabled && balance > 0
         ? ref.watch(saldoSpendibileProvider).valueOrNull
         : null;
+    final bonus = ref.watch(statoInvitiProvider).valueOrNull?.bonus;
 
     // **Mentre carica, la fiamma: niente zeri.** Prima la pagina si disegnava
     // subito con quello che non era ancora arrivato — "HAI VINTO € 0,00", un
@@ -474,6 +476,45 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                             color: palette.textSecondary,
                           ),
                         ),
+                        // **Il bonus inviti, a parte e detto per quello che e'.**
+                        // Non e' nel saldo qui sopra e non si preleva: e' un
+                        // credito promozionale registrato. Scriverlo dentro il
+                        // saldo vorrebbe dire mostrare dei soldi che non si
+                        // possono toccare come se si potesse.
+                        if (bonus != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          GestureDetector(
+                            onTap: () => context.push(AppRoutes.invita),
+                            behavior: HitTestBehavior.opaque,
+                            child: Container(
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: palette.accentTint,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.card_giftcard_rounded,
+                                    size: 18,
+                                    color: palette.accent,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Expanded(
+                                    child: Text(
+                                      'Bonus inviti ${AppMoney.format(bonus.cents)}: '
+                                      'credito promozionale, non ancora '
+                                      'prelevabile e fuori dal saldo.',
+                                      style: texts.bodySmall,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                         // **Il conto si puo' cambiare, e si trova.** Un IBAN si sbaglia
                         // o si chiude, e se l'unico modo di correggerlo fosse scrivere
                         // a qualcuno, quei soldi resterebbero fermi per sempre.

@@ -88,6 +88,16 @@
                     android:scheme="https"
                     android:host="www.crasyapp.com"
                     android:pathPrefix="/foto"/>
+                <!-- E i link d'invito: `crasyapp.com/invito/?c=CODICE` apre l'app,
+                     e il codice compare gia' scritto nell'iscrizione. -->
+                <data
+                    android:scheme="https"
+                    android:host="crasyapp.com"
+                    android:pathPrefix="/invito"/>
+                <data
+                    android:scheme="https"
+                    android:host="www.crasyapp.com"
+                    android:pathPrefix="/invito"/>
             </intent-filter>
 
             <!-- Senza questo, i link entrano nell'app ma non arrivano al

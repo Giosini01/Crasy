@@ -27,10 +27,13 @@
  * 5. **documenti da accettare, apposta, e a ogni accesso**: Apple vuole vedere che
  *    senza accettarli non si entra (linea guida 1.2), e un account gia' a posto non
  *    glieli mostrerebbe mai. Li accetta il revisore, dopo l'accesso. Ogni
- *    pubblicazione del server rimette l'account in questo stato, e il segno
- *    `firmaAOgniAccesso` fa si' che l'app li richieda **a ogni accesso nuovo** (non
- *    riaprendo l'app): una prova fatta da noi, o dal revisore di prima, non li
- *    nasconde al prossimo;
+ *    pubblicazione del server rimette l'account in questo stato, e ogni mezz'ora
+ *    `rimettiITerminiAlRevisore` gli toglie una firma piu' vecchia di un'ora: una
+ *    prova fatta da noi, o dal revisore di prima, non li nasconde al prossimo.
+ *    Il segno `firmaAOgniAccesso` sul profilo serve **solo al server** per trovare
+ *    questo account: **l'app non lo legge, e non deve leggerlo**. Dalla 1.0.6 lo
+ *    leggeva, e Apple l'ha bocciata per la linea guida 2.5.19 (codice che cambia
+ *    comportamento per un account preciso). Vedi `conformita_apple.md`;
  * 6. **giro di presentazione, permessi e rubrica** gia' visti, cosi' si
  *    atterra direttamente sulle gare.
  *

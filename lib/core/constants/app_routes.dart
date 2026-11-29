@@ -107,6 +107,15 @@ abstract final class AppRoutes {
   /// vede perche' passati dalla carta.
   static const ledger = '/movimenti';
 
+  /// **Invita amici**: il codice personale, quanti ne hai portati, la
+  /// promozione. Si apre dalle impostazioni del profilo.
+  static const invita = '/invita';
+
+  /// **Dove atterra un link d'invito**: `crasyapp.com/invito/?c=CODICE`. Non ha
+  /// una schermata: annota il codice, che compare gia' scritto nell'iscrizione,
+  /// e porta alle gare.
+  static const invitoInArrivo = '/invito';
+
   /// La mancia: sostiene CRASY e, da dieci euro, da' il verificato.
   static const tip = '/mancia';
 

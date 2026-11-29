@@ -283,7 +283,7 @@ exports.linkContoStripe = payments.linkContoStripe;
 // un fondo, una data di fine e un interruttore.
 exports.lanciaLeMissioni = require('./salvadanaio').lanciaLeMissioni;
 
-// **Il gioco: sfide del giorno, traguardi, XP e livelli.** Vedi `gioco.js`:
+// **Il gioco: traguardi, XP e livelli.** Vedi `gioco.js`:
 // ogni trigger guarda un fatto vero (foto approvata, fiamma, amicizia,
 // commento, vittoria) e lo conta una volta sola.
 const gioco = require('./gioco');
@@ -295,6 +295,24 @@ exports.giocoCommenti = gioco.giocoCommenti;
 exports.giocoVittorie = gioco.giocoVittorie;
 exports.apriLeSfide = gioco.apriLeSfide;
 exports.giocoSulProfilo = gioco.giocoSulProfilo;
+
+// **Il trend del momento e le classifiche del giorno e della settimana.** Vedi
+// `classifiche.js`: due funzioni a orario che scrivono in `classifiche/`, dove
+// nessun telefono puo' scrivere.
+const classifiche = require('./classifiche');
+
+exports.calcolaLaTendenza = classifiche.calcolaLaTendenza;
+exports.calcolaLeClassifiche = classifiche.calcolaLeClassifiche;
+
+// **Il programma inviti: codici, inviti validi e la promozione.** Vedi
+// `inviti.js`. La promozione nasce spenta e si accende dal pannello.
+const inviti = require('./inviti');
+
+exports.ilMioInvito = inviti.ilMioInvito;
+exports.usaCodiceInvito = inviti.usaCodiceInvito;
+exports.decidiGliInviti = inviti.decidiGliInviti;
+exports.contaLaMissione = inviti.contaLaMissione;
+exports.ricontrollaGliInviti = inviti.ricontrollaGliInviti;
 exports.adminListMance = payments.adminListMance;
 exports.adminListPayouts = payments.adminListPayouts;
 exports.adminMarkPayoutPaid = payments.adminMarkPayoutPaid;

@@ -248,8 +248,12 @@ class _Anello extends CustomPainter {
       vecchio.binario != binario;
 }
 
-/// **Le sfide di oggi, sul profilo: una riga sola.** Quante ne hai fatte,
-/// quanto manca al livello dopo, e si apre sulle sfide.
+/// **Il livello, sul profilo: una riga sola.** A che livello si e', quanto
+/// manca al prossimo, quanti traguardi sono fatti; si apre sulle sfide.
+///
+/// Prima diceva "sfide di oggi" con quattro pallini: erano sempre le stesse
+/// quattro, e sono state tolte. Quello che resta da guardare e' il cammino
+/// verso il livello dopo.
 class LivelloCard extends ConsumerWidget {
   const LivelloCard({super.key});
 
@@ -258,14 +262,14 @@ class LivelloCard extends ConsumerWidget {
     final palette = context.palette;
     final texts = context.texts;
 
-    // Le sfide di oggi si chiedono al server appena il profilo si apre: il
-    // giorno nuovo, se e' arrivato, arriva anche qui.
+    // Le regole si chiedono al server appena il profilo si apre: chi non ha
+    // ancora giocato vede il suo livello lo stesso.
     ref.watch(apriLeSfideProvider);
 
     final livello = ref.watch(livelloAttualeProvider);
     final stato = ref.watch(statoDelGiocoProvider).valueOrNull;
-    final oggi = ref.watch(sfideDiOggiProvider);
-    final fatte = oggi.where((s) => s.stato == StatoSfida.completata).length;
+    final elenco = ref.watch(traguardiProvider);
+    final fatti = elenco.where((s) => s.stato == StatoSfida.completata).length;
 
     return GestureDetector(
       onTap: () => context.push(AppRoutes.sfide),
@@ -298,20 +302,26 @@ class LivelloCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'SFIDE DI OGGI',
+                    livello == null
+                        ? 'LIVELLO'
+                        : 'LIVELLO ${livello.numero} · '
+                              '${livello.nome.toUpperCase()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: texts.labelSmall?.copyWith(color: palette.accent),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     livello == null || stato == null
-                        ? 'Stanno arrivando'
+                        ? 'Sta arrivando'
                         : [
-                            '$fatte su ${oggi.length} fatte',
                             if (livello.ultimo)
                               'livello massimo'
                             else
                               '${livello.xpA! - stato.xp} XP al livello '
                                   '${livello.numero + 1}',
+                            if (elenco.isNotEmpty)
+                              '$fatti/${elenco.length} traguardi',
                           ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -319,22 +329,14 @@ class LivelloCard extends ConsumerWidget {
                       color: palette.textSecondary,
                     ),
                   ),
+                  if (livello != null) ...[
+                    const SizedBox(height: 6),
+                    BarraDelGioco(frazione: livello.progresso),
+                  ],
                 ],
               ),
             ),
-            for (final voce in oggi)
-              Container(
-                width: 8,
-                height: 8,
-                margin: const EdgeInsets.only(left: 4),
-                decoration: BoxDecoration(
-                  color: voce.stato == StatoSfida.completata
-                      ? palette.accent
-                      : palette.line,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            const SizedBox(width: AppSpacing.xxs),
+            const SizedBox(width: AppSpacing.xs),
             Icon(
               Icons.chevron_right_rounded,
               size: 20,
@@ -452,8 +454,8 @@ class _Tondo extends StatelessWidget {
   }
 }
 
-/// **Una sfida di oggi: una riga compatta.** Il tondo, il titolo con il
-/// conto, la barra sottile, i punti a destra.
+/// **Una sfida in una riga compatta.** Il tondo, il titolo con il conto, la
+/// barra sottile, i punti a destra.
 class SfidaCard extends StatelessWidget {
   const SfidaCard({required this.voce, super.key});
 

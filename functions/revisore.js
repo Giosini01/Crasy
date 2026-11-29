@@ -10,9 +10,15 @@
  * revisore e il successivo.
  *
  * Adesso, ogni mezz'ora, una firma del revisore che ha piu' di un'ora si toglie. Chi
- * ci entra dopo deve rimettere le spunte, con qualunque versione dell'app: anche
- * con quelle gia' mandate in revisione, che il segno `firmaAOgniAccesso` non lo
- * conoscono (lo legge l'app dalla 394 in poi, e chiede i Termini a ogni accesso).
+ * ci entra dopo deve rimettere le spunte, con qualunque versione dell'app.
+ *
+ * **E' l'unico posto in cui il revisore e' trattato diversamente, e deve restarlo.**
+ * Il segno `firmaAOgniAccesso` sul profilo serve qui a trovare l'account; l'app non
+ * lo legge. Fra la 394 e la 1.0.6 lo leggeva per chiedere i Termini a ogni accesso,
+ * e Apple ha bocciato la 1.0.6 per la linea guida 2.5.19: codice nel binario che
+ * cambia comportamento per un account preciso e' una "funzione nascosta", qualunque
+ * cosa faccia. Togliendo la firma da qui, l'app chiede i Termini al revisore con la
+ * stessa regola che vale per tutti. Lo controlla `nessuna_funzione_nascosta_test.dart`.
  *
  * **Un'ora** perche' una prova di Apple dura molto meno: chi sta guardando l'app
  * non se li vede ricomparire a meta'. E chi l'ha usato per una prova lo ritrova da

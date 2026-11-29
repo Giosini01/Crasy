@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * **Il gioco: sfide del giorno, traguardi, XP e livelli, contati dal server.**
+ * **Il gioco: traguardi, XP e livelli, contati dal server.**
  *
  * Le regole stanno in `gioco_regole.js` (cosa vale quanto) e nel documento
  * `config/gioco` (le sfide e i livelli, modificabili dal pannello). Qui c'e'
@@ -9,7 +9,7 @@
  *
  * ## Dove sta tutto
  *
- * - `gioco/{uid}` — XP, livello, contatori, sfide fatte, le sfide di oggi.
+ * - `gioco/{uid}` — XP, livello, contatori, traguardi fatti.
  *   Lo legge solo il diretto interessato, non lo scrive nessun telefono.
  * - `gioco/{uid}/xp/{chiave}` — **ogni XP dato**, con la sua chiave: `p_id`
  *   per un traguardo (una volta per sempre), `g_giorno_id` per una sfida del
@@ -385,10 +385,11 @@ exports.giocoVittorie = onDocumentUpdated(
 );
 
 /**
- * **Le sfide di oggi, pronte quando si aprono.** Il giorno lo decide il
- * server: un telefono con l'orologio avanti non apre le sfide di domani, e
- * uno indietro non rifa' quelle di ieri. Si puo' chiamare quante volte si
- * vuole: se il giorno e' gia' quello, non cambia niente.
+ * **Il gioco aperto, quando si apre la schermata.** Scrive lo stato di chi non
+ * ha ancora giocato e rifa' il livello sugli XP, se il pannello ha cambiato la
+ * scala. Si puo' chiamare quante volte si vuole: se non c'e' niente da
+ * cambiare, non cambia niente. (Il nome viene dalle sfide del giorno, tolte il
+ * 29 novembre 2026: le app gia' installate lo chiamano cosi'.)
  */
 exports.apriLeSfide = onCall(async (request) => {
   const uid = request.auth && request.auth.uid;

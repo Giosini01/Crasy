@@ -26,9 +26,9 @@ import 'package:crasy/features/moderation/presentation/providers/moderation_prov
 import 'package:crasy/features/moderation/presentation/widgets/report_sheet.dart';
 import 'package:crasy/features/payments/presentation/widgets/wallet_card.dart';
 import 'package:crasy/features/profile/domain/entities/user_profile.dart';
+import 'package:crasy/features/profile/presentation/widgets/imprese.dart';
 import 'package:crasy/features/profile/presentation/widgets/profile_shelf.dart';
 import 'package:crasy/features/profile/presentation/widgets/streak_badge.dart';
-import 'package:crasy/features/profile/presentation/widgets/trophy_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -153,6 +153,8 @@ class _Body extends ConsumerStatefulWidget {
 }
 
 class _BodyState extends ConsumerState<_Body> {
+  /// La mensola aperta: le vittorie stanno nelle imprese, come nel proprio
+  /// profilo.
   ProfileShelf _shelf = ProfileShelf.live;
 
   @override
@@ -176,19 +178,32 @@ class _BodyState extends ConsumerState<_Body> {
     );
     final trophies = suoiTrofei.valueOrNull ?? const [];
     final commissions = visibleCommissions(sueLanciate.valueOrNull ?? const []);
+    final mensola = _shelf;
 
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+          // **Come il proprio profilo: la faccia al centro, con il livello che le
+          // gira attorno**, e sotto nome, distintivi e biografia centrati. Chi
+          // apre un profilo deve riconoscere la stessa forma che vede sul suo.
+          // Gli XP di un altro non si leggono (stanno in `gioco/{uid}`, che
+          // legge solo il diretto interessato): l'anello resta il binario, con
+          // il numero del livello in basso.
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: AppSpacing.md),
-              _Avatar(profile: profile),
-              const SizedBox(height: AppSpacing.md),
+              AnelloDelLivello(
+                livello: profile.livello,
+                xp: 0,
+                diametro: _Avatar._size + 16,
+                child: _Avatar(profile: profile),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Flexible(
@@ -210,22 +225,25 @@ class _BodyState extends ConsumerState<_Body> {
               // Si vede anche da fuori: e' il punto di tutta la cosa.
               // Con il livello del gioco, che ha chiunque.
               const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xxs,
-                children: [
-                  LivelloBadge(livello: profile.livello),
-                  if (profile.streak >= 2) StreakBadge(giorni: profile.streak),
-                ],
-              ),
-              if (profile.hasBio) ...[
+              // Il livello sopra, i giorni di fila sotto: come sul proprio.
+              LivelloBadge(livello: profile.livello),
+              if (profile.streak >= 2) ...[
                 const SizedBox(height: AppSpacing.xxs),
-                Text(profile.bio, style: texts.bodyMedium),
+                StreakBadge(giorni: profile.streak),
+              ],
+              if (profile.hasBio) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  profile.bio,
+                  style: texts.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
               ],
               if (profile.city.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   profile.city.toUpperCase(),
+                  textAlign: TextAlign.center,
                   style: texts.labelSmall?.copyWith(color: palette.textFaint),
                 ),
               ],
@@ -269,6 +287,12 @@ class _BodyState extends ConsumerState<_Body> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
+          // Le sue imprese, come sul proprio profilo: le foto che hanno vinto,
+          // sotto il totale. Vedi `ImpreseStrip`.
+          if (trophies.isNotEmpty) ...[
+            ImpreseStrip(vinte: trophies, mie: false),
+            const SizedBox(height: AppSpacing.lg),
+          ],
           // **Un numero che non si sa ancora e' un trattino, non uno zero.**
           // SCATTI e VINTE vengono dalle sue partecipazioni, AMICI dal suo
           // elenco: finche' non arrivano, uno zero direbbe di una persona che
@@ -283,12 +307,16 @@ class _BodyState extends ConsumerState<_Body> {
           ),
           const SizedBox(height: AppSpacing.xl),
           ProfileShelfTabs(
-            selected: _shelf,
+            selected: mensola,
             onPick: (shelf) => setState(() => _shelf = shelf),
+            conti: {
+              ProfileShelf.live: shown.length,
+              ProfileShelf.commissioned: commissions.length,
+            },
           ),
           // **Ogni mensola aspetta la sua fonte**, come nel proprio profilo:
           // vedi `_mensolaInAttesa`.
-          switch (_shelf) {
+          switch (mensola) {
             ProfileShelf.live =>
               _mensolaInAttesa([suoiScatti, gareAperte]) ??
                   (shown.isEmpty
@@ -298,14 +326,6 @@ class _BodyState extends ConsumerState<_Body> {
                               'Quando partecipa a una challenge aperta lo vedi qui.',
                         )
                       : _EntryGrid(entries: shown)),
-            ProfileShelf.trophies =>
-              _mensolaInAttesa([suoiTrofei]) ??
-                  (trophies.isEmpty
-                      ? const _EmptyShelf(
-                          title: 'Non ha ancora vinto',
-                          message: 'Le foto con cui vince restano qui.',
-                        )
-                      : TrophyGrid(challenges: trophies, kind: TrophyKind.won)),
             ProfileShelf.commissioned =>
               _mensolaInAttesa([sueLanciate]) ??
                   (commissions.isEmpty

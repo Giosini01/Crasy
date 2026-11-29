@@ -11,6 +11,8 @@ import 'package:crasy/core/widgets/crasy_button.dart';
 import 'package:crasy/core/widgets/flame_waiting.dart';
 import 'package:crasy/core/widgets/inline_banner.dart';
 import 'package:crasy/features/auth/presentation/providers/auth_providers.dart';
+import 'package:crasy/features/inviti/domain/inviti.dart';
+import 'package:crasy/features/inviti/presentation/providers/inviti_providers.dart';
 import 'package:crasy/features/onboarding/presentation/controllers/onboarding_controller.dart';
 import 'package:crasy/features/onboarding/presentation/providers/username_check.dart';
 import 'package:crasy/features/onboarding/presentation/utils/onboarding_validators.dart';
@@ -37,6 +39,15 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   final _username = TextEditingController();
   final _bio = TextEditingController();
 
+  /// **Il codice di chi ti ha invitato**, facoltativo. Se l'app si e' aperta da
+  /// un link d'invito c'e' gia' scritto: e' l'unico momento in cui si puo'
+  /// dire, perche' dopo l'iscrizione l'invito non si attribuisce piu'.
+  late final _codice = TextEditingController(
+    text: CodiceInvitoInArrivo.codice ?? '',
+  );
+  String? _codiceErrore;
+  bool _controllandoIlCodice = false;
+
   /// Quello che c'e' scritto adesso nel campo del nome.
   ///
   /// Sta qui e non si legge dal controller perche' serve a **ricostruire**: il
@@ -53,6 +64,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   void dispose() {
     _username.dispose();
     _bio.dispose();
+    _codice.dispose();
     super.dispose();
   }
 
@@ -136,6 +148,25 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                     hintText: 'Faccio cose assurde.',
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: _codice,
+                  textInputAction: TextInputAction.done,
+                  textCapitalization: TextCapitalization.characters,
+                  maxLength: 9,
+                  onChanged: (_) {
+                    if (_codiceErrore != null) {
+                      setState(() => _codiceErrore = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'CODICE INVITO — FACOLTATIVO',
+                    hintText: 'Se ti ha invitato un amico',
+                    counterText: '',
+                    errorText: _codiceErrore,
+                    prefixIcon: const Icon(Icons.card_giftcard_rounded),
+                  ),
+                ),
                 if (error != null) ...[
                   const SizedBox(height: AppSpacing.md),
                   InlineBanner(message: ErrorMessageMapper.map(error)),
@@ -143,7 +174,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 const SizedBox(height: AppSpacing.xl),
                 CrasyButton(
                   label: 'Entra in Crasy',
-                  loading: state.isLoading,
+                  loading: state.isLoading || _controllandoIlCodice,
                   onPressed: _submit,
                 ),
               ],
@@ -208,6 +239,65 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     });
   }
 
+  /// **Il codice d'invito, prima di salvare il profilo.** Torna falso solo se
+  /// il codice va corretto — scritto male, inesistente, il proprio — e allora
+  /// il campo dice perche'. Ogni altra cosa (un codice gia' usato, il server
+  /// che non risponde) si lascia passare: l'iscrizione conta piu' dell'invito,
+  /// e nessuno deve restare fuori da CRASY per colpa di un codice.
+  Future<bool> _usaIlCodice() async {
+    final scritto = _codice.text.trim();
+
+    if (scritto.isEmpty) {
+      return true;
+    }
+
+    final codice = normalizzaCodice(scritto);
+
+    if (codice == null) {
+      setState(() => _codiceErrore = motivoInParole('codice-scritto-male'));
+
+      return false;
+    }
+
+    final repository = ref.read(invitiRepositoryProvider);
+
+    if (repository == null) {
+      return true;
+    }
+
+    setState(() => _controllandoIlCodice = true);
+
+    try {
+      final esito = await repository.usaCodice(codice);
+
+      if (!mounted) {
+        return false;
+      }
+
+      if (!esito.ok && motiviDaCorreggere.contains(esito.motivo)) {
+        setState(() => _codiceErrore = motivoInParole(esito.motivo));
+
+        return false;
+      }
+
+      CodiceInvitoInArrivo.dimentica();
+
+      if (esito.ok && esito.invitante.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ti ha invitato @${esito.invitante}.')),
+        );
+      }
+
+      return true;
+    } on Object {
+      return true;
+    } finally {
+      if (mounted) {
+        setState(() => _controllandoIlCodice = false);
+      }
+    }
+  }
+
   Future<void> _submit() async {
     final ageError = AgePolicy.validate(_birthDate);
 
@@ -222,6 +312,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final authState = ref.read(authStateProvider);
 
     if (authState is! AuthenticatedAuthState) {
+      return;
+    }
+
+    if (!await _usaIlCodice()) {
       return;
     }
 

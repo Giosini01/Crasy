@@ -1,3 +1,4 @@
+import 'package:crasy/core/constants/app_routes.dart';
 import 'package:crasy/core/theme/app_palette.dart';
 import 'package:crasy/core/theme/app_spacing.dart';
 import 'package:crasy/core/widgets/modal_sheet.dart';
@@ -8,6 +9,7 @@ import 'package:crasy/features/notifications/presentation/widgets/notifications_
 import 'package:crasy/features/profile/presentation/widgets/delete_account.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 /// Le impostazioni del profilo: l'ingranaggio in alto a destra.
 ///
@@ -56,6 +58,7 @@ Future<void> showProfileSettings(BuildContext context) async {
   }
 
   await switch (scelta) {
+    _SettingsChoice.inviti => context.push<void>(AppRoutes.invita),
     _SettingsChoice.notifiche => showNotificationsSetting(context),
     _SettingsChoice.privacy => showPrivacySettings(context),
     _SettingsChoice.blocked => showBlockedPeople(context),
@@ -67,7 +70,14 @@ Future<void> showProfileSettings(BuildContext context) async {
   };
 }
 
-enum _SettingsChoice { notifiche, privacy, blocked, esci, deleteAccount }
+enum _SettingsChoice {
+  inviti,
+  notifiche,
+  privacy,
+  blocked,
+  esci,
+  deleteAccount,
+}
 
 class _ProfileSettings extends StatelessWidget {
   const _ProfileSettings({required this.onPick});
@@ -82,7 +92,16 @@ class _ProfileSettings extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // **Per prima, e non e' una questione di ordine alfabetico.**
+        // **Gli inviti stanno in cima.** Sono l'unica voce che si apre per
+        // fare qualcosa invece che per sistemarla: il codice da mandare, e a
+        // che punto e' la promozione, se ce n'e' una.
+        _SettingsRow(
+          label: 'Invita amici',
+          note: 'Il tuo codice personale, da mandare a chi vuoi.',
+          onTap: () => onPick(_SettingsChoice.inviti),
+        ),
+        Divider(color: palette.line, height: 1),
+        // **Subito dopo, e non e' una questione di ordine alfabetico.**
         //
         // E' l'unica voce di questo foglio che ripara qualcosa di rotto: chi ha
         // le notifiche spente non lo sa — la campanella dentro l'app si riempie

@@ -18,7 +18,7 @@ final giocoRepositoryProvider = Provider<GiocoRepository?>((ref) {
   );
 });
 
-/// Le regole del gioco: sfide, traguardi, livelli. Nulle finche' il server
+/// Le regole del gioco: traguardi e livelli. Nulle finche' il server
 /// non le ha scritte — succede al primo fatto contato, o aprendo le sfide.
 final regoleDelGiocoProvider = StreamProvider<RegoleDelGioco?>((ref) {
   final repository = ref.watch(giocoRepositoryProvider);
@@ -55,9 +55,10 @@ final premiNuoviProvider = StreamProvider<PremioXp>((ref) {
   return repository.premiNuovi(userId);
 });
 
-/// **Le sfide di oggi chieste al server, una volta per sessione.** La
-/// schermata delle sfide lo richiede da se' ogni volta che si apre: e' il
-/// posto in cui il giorno nuovo deve arrivare di sicuro.
+/// **Il gioco aperto sul server, una volta per sessione.** Scrive le regole e
+/// lo stato di chi non ha ancora giocato, cosi' livello e traguardi si vedono
+/// anche prima del primo fatto contato. La schermata delle sfide lo richiede
+/// da se' ogni volta che si apre.
 final apriLeSfideProvider = FutureProvider<void>((ref) async {
   final repository = ref.watch(giocoRepositoryProvider);
   final userId = ref.watch(currentUserIdProvider);
@@ -83,17 +84,6 @@ final livelloAttualeProvider = Provider<LivelloAttuale?>((ref) {
   }
 
   return regole.livelloPer(stato.xp);
-});
-
-final sfideDiOggiProvider = Provider<List<SfidaInVista>>((ref) {
-  final regole = ref.watch(regoleDelGiocoProvider).valueOrNull;
-  final stato = ref.watch(statoDelGiocoProvider).valueOrNull;
-
-  if (regole == null || stato == null) {
-    return const [];
-  }
-
-  return sfideDiOggi(regole, stato);
 });
 
 final traguardiProvider = Provider<List<SfidaInVista>>((ref) {

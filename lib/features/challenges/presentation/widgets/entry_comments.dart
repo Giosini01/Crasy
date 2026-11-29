@@ -5,46 +5,86 @@ import 'package:crasy/core/utils/app_date_utils.dart';
 import 'package:crasy/core/widgets/flame_waiting.dart';
 import 'package:crasy/features/challenges/domain/entities/challenge_entry.dart';
 import 'package:crasy/features/challenges/domain/entities/entry_comment.dart';
+import 'package:crasy/features/challenges/domain/menzioni.dart';
 import 'package:crasy/features/challenges/presentation/controllers/comment_controller.dart';
 import 'package:crasy/features/challenges/presentation/providers/challenge_providers.dart';
+import 'package:crasy/features/friends/domain/entities/friendship.dart';
 import 'package:crasy/features/friends/presentation/providers/friends_providers.dart';
+import 'package:crasy/features/friends/presentation/widgets/friend_avatar.dart';
 import 'package:crasy/features/friends/presentation/widgets/verified_tick.dart';
 import 'package:crasy/features/moderation/domain/report_reason.dart';
 import 'package:crasy/features/moderation/presentation/providers/moderation_providers.dart';
 import 'package:crasy/features/moderation/presentation/widgets/report_sheet.dart';
-import 'package:crasy/features/profile/domain/entities/user_profile.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// Le persone il cui nome comincia cosi'.
+/// Le persone da proporre dopo la chiocciola: i tuoi amici subito, chi segui
+/// subito dopo, le altre persone dalla seconda lettera. Vedi `menzioni.dart`.
 ///
 /// Sta qui e non fra i provider della ricerca perche' e' un'altra cosa: quella
 /// cerca **per andare** su un profilo, questa cerca **per nominare** dentro una
-/// riga che si sta scrivendo. Il taglio a due caratteri non e' un dettaglio: e'
-/// una lettura su Firestore a ogni tasto, e con una lettera sola i risultati
-/// sarebbero comunque troppi per essere utili.
+/// riga che si sta scrivendo.
 final _tagSuggestionsProvider = FutureProvider.autoDispose
-    .family<List<UserProfile>, String>((ref, prefisso) async {
-      if (prefisso.length < 2) {
-        return const [];
-      }
+    .family<
+      ({
+        List<Menzionabile> amici,
+        List<Menzionabile> seguiti,
+        List<Menzionabile> altri,
+      }),
+      String
+    >((ref, prefisso) async {
+      final io = ref.watch(currentUserIdProvider);
+      final bloccati = ref.watch(blockedNowProvider);
+      final amici = amiciDaProporre(
+        amici: [
+          for (final amico
+              in ref.watch(myFriendsProvider).valueOrNull ?? const <Friend>[])
+            (userId: amico.userId, username: amico.username),
+        ],
+        prefisso: prefisso,
+        io: io,
+        bloccati: bloccati,
+      );
+      final seguiti = altriDaProporre(
+        trovati: amiciDaProporre(
+          amici: [
+            for (final seguito
+                in ref.watch(myFollowingProvider).valueOrNull ??
+                    const <Friend>[])
+              (userId: seguito.userId, username: seguito.username),
+          ],
+          prefisso: prefisso,
+          io: io,
+          bloccati: bloccati,
+        ).map((m) => (userId: m.userId, username: m.username)),
+        amici: amici,
+        io: io,
+        bloccati: bloccati,
+      );
 
       final repository = ref.watch(friendsRepositoryProvider);
 
-      if (repository == null) {
-        return const [];
+      if (prefisso.length < lettereFuoriDagliAmici || repository == null) {
+        return (amici: amici, seguiti: seguiti, altri: const <Menzionabile>[]);
       }
 
-      final bloccati = ref.watch(blockedNowProvider);
       final trovati = await repository.searchProfiles(prefisso, limit: 6);
 
-      // Chi hai bloccato non si nomina: non gli arriverebbe niente comunque.
-      return [
-        for (final profilo in trovati)
-          if (!bloccati.contains(profilo.id)) profilo,
-      ];
+      return (
+        amici: amici,
+        seguiti: seguiti,
+        altri: altriDaProporre(
+          trovati: [
+            for (final profilo in trovati)
+              (userId: profilo.id, username: profilo.username),
+          ],
+          amici: [...amici, ...seguiti],
+          io: io,
+          bloccati: bloccati,
+        ),
+      );
     });
 
 /// Apre i commenti sotto una foto.
@@ -148,7 +188,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
     return parola.toLowerCase();
   }
 
-  void _scegli(UserProfile profilo) {
+  void _scegli(Menzionabile profilo) {
     final posizione = _cursore;
 
     if (posizione == null) {
@@ -166,7 +206,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
     final nuovo = '${prima.substring(0, chiocciola)}@${profilo.username} $dopo';
     final cursore = chiocciola + profilo.username.length + 2;
 
-    _nominati[profilo.username] = profilo.id;
+    _nominati[profilo.username] = profilo.userId;
 
     setState(() {
       _testo.value = TextEditingValue(
@@ -384,52 +424,206 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
   }
 }
 
-/// I nomi proposti mentre si scrive dopo la chiocciola.
+/// **La tendina dei nomi, sopra la riga dove si scrive.**
+///
+/// Prima era una fila di pastiglie grigie con dentro solo `@nome`, e compariva
+/// dalla seconda lettera. Adesso si apre con la chiocciola: una tendina vera,
+/// con la faccia di ognuno, il nome con la parte gia' scritta in grassetto, e
+/// tre gruppi con il loro titolo — amici, chi segui, altre persone — perche'
+/// chi nomina cerca prima la gente che conosce.
+///
+/// **Alta al massimo quattro righe e mezza.** La mezza riga che resta fuori
+/// dice che si puo' scorrere; e i commenti sopra devono restare visibili,
+/// perche' spesso si nomina qualcuno per rispondere a quello che ha scritto.
 class _Suggerimenti extends ConsumerWidget {
   const _Suggerimenti({required this.prefisso, required this.onPick});
 
   final String prefisso;
-  final void Function(UserProfile profilo) onPick;
+  final void Function(Menzionabile profilo) onPick;
+
+  static const double _riga = 52;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
-    final profili =
-        ref.watch(_tagSuggestionsProvider(prefisso)).valueOrNull ??
-        const <UserProfile>[];
+    final texts = context.texts;
+    final letti = ref.watch(_tagSuggestionsProvider(prefisso));
+    final gruppi = letti.valueOrNull;
 
-    if (profili.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final sezioni = <(String, List<Menzionabile>)>[
+      if (gruppi != null && gruppi.amici.isNotEmpty) ('AMICI', gruppi.amici),
+      if (gruppi != null && gruppi.seguiti.isNotEmpty)
+        ('CHI SEGUI', gruppi.seguiti),
+      if (gruppi != null && gruppi.altri.isNotEmpty)
+        ('ALTRE PERSONE', gruppi.altri),
+    ];
 
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
-        itemCount: profili.length,
-        separatorBuilder: (context, index) =>
-            const SizedBox(width: AppSpacing.xs),
-        itemBuilder: (context, index) {
-          final profilo = profili[index];
+    final righe = [
+      for (final (titolo, persone) in sezioni) ...[
+        _TitoloGruppo(titolo, persone.length),
+        for (final persona in persone)
+          _RigaNome(persona: persona, prefisso: prefisso, onPick: onPick),
+      ],
+    ];
 
-          return GestureDetector(
-            onTap: () => onPick(profilo),
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: palette.surfaceMuted,
-                borderRadius: BorderRadius.circular(999),
+    final vuota = righe.isEmpty;
+    final caricando = letti.isLoading && gruppi == null;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          0,
+          AppSpacing.page,
+          AppSpacing.xs,
+        ),
+        decoration: BoxDecoration(
+          color: palette.background,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: palette.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: caricando
+            ? const SizedBox(
+                height: _riga,
+                child: Center(child: FiammaCheGira(misura: 20)),
+              )
+            : vuota
+            ? Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.alternate_email_rounded,
+                      size: 18,
+                      color: palette.textFaint,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        prefisso.isEmpty
+                            ? 'Non hai ancora amici da nominare: scrivi il '
+                                  'nome di qualcuno.'
+                            : prefisso.length < lettereFuoriDagliAmici
+                            ? 'Nessun amico comincia così. Continua a '
+                                  'scrivere per cercare fra tutti.'
+                            : 'Nessuno si chiama così.',
+                        style: texts.bodySmall?.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: _riga * 4.5),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  children: righe,
+                ),
               ),
-              child: Text(
-                '@${profilo.username}',
-                style: context.texts.bodySmall,
+      ),
+    );
+  }
+}
+
+/// Il titolo di un gruppo della tendina: piccolo, grigio, con quanti sono.
+class _TitoloGruppo extends StatelessWidget {
+  const _TitoloGruppo(this.titolo, this.quanti);
+
+  final String titolo;
+  final int quanti;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        2,
+      ),
+      child: Text(
+        '$titolo · $quanti',
+        style: context.texts.labelSmall?.copyWith(
+          color: palette.textFaint,
+          letterSpacing: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
+/// Una persona nella tendina: la faccia, il nome con la parte scritta in
+/// grassetto, la spunta se c'e', e un tocco la mette nel commento.
+class _RigaNome extends StatelessWidget {
+  const _RigaNome({
+    required this.persona,
+    required this.prefisso,
+    required this.onPick,
+  });
+
+  final Menzionabile persona;
+  final String prefisso;
+  final void Function(Menzionabile profilo) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final texts = context.texts;
+    final nome = persona.username;
+    final scritto = prefisso.length.clamp(0, nome.length);
+    final base = texts.bodyMedium?.copyWith(color: palette.textPrimary);
+
+    return InkWell(
+      onTap: () => onPick(persona),
+      child: SizedBox(
+        height: _Suggerimenti._riga,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: Row(
+            children: [
+              FriendAvatar(userId: persona.userId, username: nome, size: 34),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '@${nome.substring(0, scritto)}',
+                        style: base?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      TextSpan(
+                        text: nome.substring(scritto),
+                        style: base?.copyWith(fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-          );
-        },
+              const SizedBox(width: 4),
+              VerifiedTick(userId: persona.userId, size: 14),
+              const Spacer(),
+              Icon(
+                Icons.north_west_rounded,
+                size: 16,
+                color: palette.textFaint,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

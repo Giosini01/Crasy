@@ -1482,5 +1482,39 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // **Il trend del momento e le classifiche del giorno e della settimana.**
+    // Le scrive solo il server ogni dieci-quindici minuti
+    // (`functions/classifiche.js`): un numero che decide chi sta in cima non si
+    // manda da un telefono. Le `raccolta_*` sono le fotografie delle gare da cui
+    // si fanno i conti, e non servono a nessuna schermata.
+    match /classifiche/{documento} {
+      allow read: if signedIn() && !documento.matches('raccolta_.*');
+      allow write: if false;
+    }
+
+    // **Gli inviti.** Ognuno legge il proprio — il suo codice, quanti ha
+    // invitato, a che punto e' la promozione — e nessuno li scrive da qui: un
+    // contatore di inviti che si potesse scrivere varrebbe cinque euro a
+    // chiunque. Vedi `functions/inviti.js`.
+    match /inviti/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Di chi e' un codice, quali telefoni hanno gia' fatto valere un invito, i
+    // tentativi respinti: solo il server. Poter leggere `codiciInvito` vorrebbe
+    // dire poter provare i codici uno per uno.
+    match /codiciInvito/{codice} {
+      allow read, write: if false;
+    }
+
+    match /invitiTelefoni/{impronta} {
+      allow read, write: if false;
+    }
+
+    match /invitiRifiutati/{riga} {
+      allow read, write: if false;
+    }
+
   }
 }

@@ -44,6 +44,7 @@ const speseDiCrasy = require('./spese');
 const { registra } = require('./registro');
 const moderazione = require('./moderazione');
 const magazzini = require('./magazzino');
+const inviti = require('./inviti');
 
 const db = admin.firestore();
 
@@ -1425,11 +1426,6 @@ async function persona({ uid }) {
           sfideCompletate: statoDelGioco.sfideCompletate || 0,
           contatori: statoDelGioco.contatori || {},
           traguardi: Object.keys(statoDelGioco.completate || {}),
-          giorno: statoDelGioco.giorno || '',
-          oggi: {
-            scelte: (statoDelGioco.oggi && statoDelGioco.oggi.scelte) || [],
-            completate: Object.keys((statoDelGioco.oggi && statoDelGioco.oggi.completate) || {}),
-          },
         }
       : null,
     stripe,
@@ -1811,6 +1807,7 @@ const LETTURE = {
   saldiConti,
   impostazioni: leggiImpostazioni,
   registro,
+  inviti: () => inviti.perIlPannello(),
 };
 
 /** Quello che scrive: riceve anche chi lo sta facendo. */
@@ -1827,6 +1824,22 @@ const SCRITTURE = {
   scriviImpostazioni,
   insegna,
   dimentica,
+  // La promozione inviti: accesa, spenta, quanto vale. Resta nel registro.
+  promozioneInviti: async (dati, chi) => {
+    const esito = await inviti.scriviLaPromozione(dati, chi);
+
+    await registra(chi, 'promozioneInviti', esito.promozione);
+
+    return esito;
+  },
+  // Rifa' subito il giro che di solito fa il server ogni ora.
+  ricontrollaInviti: async (_dati, chi) => {
+    const esito = await inviti.ricontrollaTutto();
+
+    await registra(chi, 'ricontrollaInviti', esito);
+
+    return esito;
+  },
 };
 
 const adminPannello = onCall(
@@ -1837,6 +1850,7 @@ const adminPannello = onCall(
       payments.STRIPE_PAYOUT_KEY,
       posta.SMTP_PASSWORD,
       posta.RESEND_API_KEY,
+      inviti.PEPE_RUBRICA,
     ],
     // Le chiamate di una pagina arrivano insieme, e stanno sulla stessa accensione.
     memory: '512MiB',

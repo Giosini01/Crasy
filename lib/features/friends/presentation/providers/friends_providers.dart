@@ -250,6 +250,23 @@ final topWinnersProvider = StreamProvider<List<LeaderRow>>((ref) {
   );
 });
 
+/// **Chi ha vinto piu' gare con un premio, da sempre.** Lo stesso contatore
+/// del profilo che conta le vittorie pagate: una gara vinta da soli, o senza
+/// premio, non lo muove.
+final topByWinsProvider = StreamProvider<List<LeaderRow>>((ref) {
+  final repository = ref.watch(friendsRepositoryProvider);
+
+  if (repository == null) {
+    return Stream.value(const <LeaderRow>[]);
+  }
+
+  return senzaBloccati(
+    ref,
+    repository.watchTopBy('totalWonCount'),
+    (riga, bloccati) => bloccati.contains(riga.userId),
+  );
+});
+
 /// Chi ha messo piu' soldi in palio, da sempre.
 ///
 /// Stesso conto dall'altra parte dell'app. I premi rimborsati non ci sono: dei

@@ -1,6 +1,8 @@
 # CRASY e la revisione di Apple
 
 Linee guida contestate il 4 novembre 2026 sulla versione 1.0 (382): **5.1.2(i)** e **1.2**.
+Contestata a fine novembre 2026 sulla versione 1.0.6: **2.5.19** (funzioni nascoste, vedi
+sezione 6).
 
 Questo documento dice cosa fa l'app, dove sta scritto nel codice e cosa va compilato o
 fatto a mano. Se cambia un SDK o una regola, va aggiornato qui.
@@ -110,7 +112,7 @@ risponde di cio' che dichiara**, e un avvocato deve ancora rivedere i testi lega
 
 | Requisito | Dove | Come si prova |
 |---|---|---|
-| Termini accettati una volta sola, prima di creare l'account; un account senza firma non entra | `ConsentPage`, `AuthPage`, `sessionLandingRouteProvider`, `pendingConsentProvider` | "Registrati": si vedono i Termini e non si passa senza le 4 spunte. L'account di revisione li vede subito dopo **ogni** accesso (`firmaAOgniAccesso`) |
+| Termini accettati una volta sola, prima di creare l'account; un account senza firma non entra | `ConsentPage`, `AuthPage`, `sessionLandingRouteProvider`, `pendingConsentProvider` | "Registrati": si vedono i Termini e non si passa senza le 4 spunte. L'account di revisione li vede subito dopo l'accesso perche' il server gli toglie la firma (`rimettiITerminiAlRevisore`), non perche' l'app lo riconosca (sezione 6) |
 | Tolleranza zero scritta nei Termini | `lib/core/legal/legal_documents.dart`, versione 1.6 | "Leggi: Termini e Condizioni" |
 | Accettazione registrata sul server | `users/{uid}/consents`, riga `kind: legale` con versione e ora del server | Firestore |
 | Filtro su foto e video | SafeSearch e Video Intelligence, `moderateEntryPhoto` | `functions/index.js` |
@@ -177,13 +179,13 @@ risponde di cio' che dichiara**, e un avvocato deve ancora rivedere i testi lega
    generati dagli utenti e i concorsi.
 7. **Dare al revisore cosa guardare**: almeno una foto di un'altra persona in una gara aperta
    visibile all'account di revisione, o non avra' niente da segnalare o da bloccare. E
-   l'account di revisione deve mostrare i Termini, o Apple non li vedra'. Ci pensa l'app:
-   per quell'account (segno `firmaAOgniAccesso`, scritto da
-   `functions/tool/account_revisione.js` a ogni pubblicazione del server) i Termini si
-   richiedono **a ogni accesso nuovo**, anche se li ha gia' accettati qualcuno. E vale anche
-   per le build gia' in revisione: ogni mezz'ora il server toglie la firma del revisore se ha
-   piu' di un'ora (`rimettiITerminiAlRevisore`, in `functions/revisore.js`). Usarlo per le
-   prove non li nasconde piu' ad Apple: al massimo un'ora e mezza dopo tornano da firmare.
+   l'account di revisione deve mostrare i Termini, o Apple non li vedra'. **Ci pensa il
+   server, non l'app**: ogni pubblicazione rimette l'account senza firma
+   (`functions/tool/account_revisione.js`), e ogni mezz'ora `rimettiITerminiAlRevisore`
+   (in `functions/revisore.js`) toglie una firma piu' vecchia di un'ora. L'app chiede i
+   Termini a chi non li ha firmati, con la regola che vale per tutti. Usarlo per le prove non
+   li nasconde ad Apple: al massimo un'ora e mezza dopo tornano da firmare. **Prima di
+   mandare in revisione, non entrare con quell'account nell'ultima ora e mezza.**
 8. **Note per il revisore**: incollare il testo della sezione 4, scegliere la build nuova e
    rimandare in revisione, rispondendo anche al messaggio di Apple nel Resolution Center.
 9. **Dopo l'approvazione**: alzare `minBuild` in `config/app`, per far aggiornare chi ha
@@ -208,7 +210,7 @@ removed. Our App Privacy answers state that no data is used for tracking.
 - Terms: the user must accept the Terms of Use before creating an account (tap
   "Registrati"), and an account that has not accepted them cannot enter the app. The Terms
   state there is no tolerance for objectionable content or abusive users. The review account
-  is set to show them again at every login, so they appear right after you log in.
+  has not accepted them yet, so they appear right after you log in.
 - Filtering: photos, videos and profile pictures are checked automatically (Google Cloud
   Vision SafeSearch and Video Intelligence); text is filtered by a word list and missions
   also by AI, before being published or right after.
@@ -218,6 +220,14 @@ removed. Our App Privacy answers state that no data is used for tracking.
   Their content disappears from the feed immediately and the developer is notified.
 - Moderation: reports reach our team by email and in an admin panel, with a 24-hour
   deadline. We remove the content and suspend or remove the responsible account.
+
+3) Guideline 2.5.19: the app behaves the same for every account. The previous build read a
+profile field that made only the review account see the Terms again at every login; that
+code has been removed and the app no longer has any account-specific behaviour. What the
+app downloads from our server is ordinary content, the same for every user: the missions
+people launch, the daily challenge, and the points and levels of the in-app game. The app
+also has a seasonal look that switches on by date (Christmas, from 10 December to
+6 January): it only changes decorations, not features.
 
 Contact: info@crasyapp.com
 ```
@@ -231,10 +241,10 @@ modo di arrivare al modulo senza le quattro spunte. "Leggi: Termini e Condizioni
 testo con la tolleranza zero. Accettare, registrarsi. In Firestore, `users/{uid}/consents` ha
 una riga `kind: legale`, `version: 1.6`, `origine: prima-della-registrazione`, con l'ora del
 server. Uscire e rientrare, anche da un altro telefono: i Termini **non** si richiedono. Con
-l'account di revisione compaiono subito dopo l'accesso, e senza accettarli non si entra. Le
-spunte restano anche nei primi secondi dopo l'accesso, e "Leggi" non si chiude da solo (era
-il difetto della 1.0: vedi `termini_dopo_l_accesso_test.dart`). Chiudere e riaprire l'app: non
-si richiedono. Uscire e rientrare con l'account di revisione: si richiedono di nuovo.
+l'account di revisione compaiono subito dopo l'accesso (se nessuno ci e' entrato nell'ultima
+ora e mezza), e senza accettarli non si entra. Le spunte restano anche nei primi secondi dopo
+l'accesso, e "Leggi" non si chiude da solo (era il difetto della 1.0: vedi
+`termini_dopo_l_accesso_test.dart`). Chiudere e riaprire l'app: non si richiedono.
 
 **Test 2, Segnalazione.** Con un account, su una foto di un altro: menu `...`, "Segnala", un
 motivo, una nota, "Invia la segnalazione". La foto sparisce per chi ha segnalato. Nel
@@ -252,3 +262,33 @@ gara, l'account non entra piu' e riceve l'email. In Registro c'e' la riga con ch
 
 **Test 5, Privacy.** Nel riepilogo della build: nessuna traccia di tracciamento. Sul
 telefono, in Impostazioni → Privacy e sicurezza → Tracciamento, CRASY non compare mai.
+
+---
+
+## 6. Funzioni nascoste: l'app e' uguale per tutti (2.5.19)
+
+**Il rifiuto.** La 1.0.6 e' stata bocciata per la linea guida 2.5.19: l'analisi del binario
+ha trovato *"account-based configuration capabilities"*, cioe' codice che cambia il
+comportamento dell'app a seconda dell'account. Era il campo `firmaAOgniAccesso` del profilo,
+acceso solo sull'account di revisione, che gli faceva rivedere i Termini a ogni accesso
+(`UserProfile.firmaValePerLAccesso`, letto in `sessionLandingRouteProvider`). L'effetto era
+innocuo, ma per Apple codice che riconosce un account e cambia strada e' il segno delle app
+che nascondono qualcosa ai revisori, qualunque cosa faccia. La 1.0.5 era passata perche' la
+sua build (393) quel campo non lo conosceva ancora: lo leggeva l'app dalla 394 in poi.
+
+**La regola, da qui in avanti.** Nel codice dell'app non c'e' niente che guardi *chi* e'
+entrato per decidere cosa mostrargli o dove mandarlo: niente campi che valgano per un account
+solo, niente nomi o email di account precisi, niente marche dell'account (`customClaims`,
+`getIdTokenResult`). Quello che serve all'account di revisione lo fa il server, che sta fuori
+dal binario: `functions/revisore.js` e `functions/tool/account_revisione.js`. Il campo
+`firmaAOgniAccesso` resta sul profilo solo perche' il server trovi quell'account.
+
+**Come si controlla.** `test/core/legal/nessuna_funzione_nascosta_test.dart` legge `lib/`
+senza i commenti e fallisce se ricompare uno di quei nomi. Se fallisce, prima di toglierlo si
+legge questa sezione.
+
+**Cosa invece e' normale, e va detto nelle note** (sezione 4, punto 3): i contenuti che
+arrivano dal server uguali per tutti (missioni, sfida del giorno, regole del gioco in
+`config/gioco`, la build minima in `config/app`) e il tema stagionale che si accende per data
+(Natale dal 10 dicembre al 6 gennaio, `lib/core/theme/seasons/season.dart`), che cambia le
+decorazioni e non le funzioni.

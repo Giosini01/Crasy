@@ -9,7 +9,9 @@
           "NOT /__/auth/handler*",
           "NOT /_/*",
           "/foto",
-          "/foto/*"
+          "/foto/*",
+          "/invito",
+          "/invito/*"
         ]
       }
     ]

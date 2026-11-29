@@ -37,40 +37,6 @@ class SfidaInVista {
       sfida.obiettivo <= 0 ? 1 : (progresso / sfida.obiettivo).clamp(0.0, 1.0);
 }
 
-/// **Le sfide di oggi**, nell'ordine in cui le ha scelte il server.
-///
-/// Una sfida tolta dal pannello a meta' giornata non si mostra: il server non
-/// la puo' piu' dare, e una card che non si potra' mai fare e' peggio di una
-/// card in meno.
-List<SfidaInVista> sfideDiOggi(RegoleDelGioco regole, StatoDelGioco stato) {
-  final elenco = <SfidaInVista>[];
-
-  for (final id in stato.scelteDiOggi) {
-    final sfida = regole.giornaliera(id);
-
-    if (sfida == null) {
-      continue;
-    }
-
-    final fatta = stato.completateOggi.contains(id);
-    final conto = stato.contatoriDiOggi[sfida.metrica] ?? 0;
-
-    elenco.add(
-      SfidaInVista(
-        sfida: sfida,
-        progresso: fatta ? sfida.obiettivo : conto.clamp(0, sfida.obiettivo),
-        stato: fatta
-            ? StatoSfida.completata
-            : conto > 0
-            ? StatoSfida.inCorso
-            : StatoSfida.daFare,
-      ),
-    );
-  }
-
-  return elenco;
-}
-
 /// **I traguardi**, prima quelli su cui si sta lavorando, poi quelli che
 /// aspettano il loro turno, in fondo quelli fatti.
 ///

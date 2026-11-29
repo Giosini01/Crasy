@@ -22,7 +22,6 @@ class UserProfile {
     this.photoStoragePath,
     this.legalVersion = '',
     this.legalAcceptedAt,
-    this.firmaAOgniAccesso = false,
     this.marketingConsent = false,
     this.tutorialSeen = false,
     this.phoneVerified = false,
@@ -109,16 +108,15 @@ class UserProfile {
   final String legalVersion;
   final DateTime? legalAcceptedAt;
 
-  /// **I Termini si firmano di nuovo a ogni accesso, non una volta sola.**
-  ///
-  /// Vale per un account solo, quello che Apple usa per la revisione: lo scrive
-  /// `functions/tool/account_revisione.js`. Apple boccia se non vede i Termini, e
-  /// con la firma che vale per sempre bastava una prova fatta da noi, o dal
-  /// revisore precedente, perche' il prossimo non li vedesse piu'.
-  ///
-  /// Per tutti gli altri e' falso, e i Termini restano una volta sola. Chi se lo
-  /// scrivesse da se' otterrebbe solo di vedersi chiedere i Termini piu' spesso.
-  final bool firmaAOgniAccesso;
+  // **Nessun campo che valga per un account solo.** Qui c'era
+  // `firmaAOgniAccesso`, acceso soltanto sull'account che Apple usa per la
+  // revisione, che gli faceva rivedere i Termini a ogni accesso. Apple ha
+  // bocciato la 1.0.6 per quello (linea guida 2.5.19, "account-based
+  // configuration"): codice che riconosce un account e cambia strada e' il
+  // segno con cui si trovano le app che nascondono qualcosa ai revisori,
+  // qualunque cosa faccia. Il revisore rivede i Termini lo stesso, perche' il
+  // server gli toglie la firma (`functions/revisore.js`) e l'app, uguale per
+  // tutti, chiede i Termini a chi non li ha firmati. Vedi `conformita_apple.md`.
 
   /// Il consenso facoltativo. Nasce **spento**, sempre: una casella gia'
   /// spuntata non e' un consenso, e' una distrazione sfruttata.
@@ -219,30 +217,6 @@ class UserProfile {
     return true;
   }
 
-  /// Se la firma vale per l'accesso fatto a [accesso].
-  ///
-  /// Per tutti vale sempre: i Termini si accettano una volta sola. Per chi ha
-  /// [firmaAOgniAccesso] vale solo se e' stata data **dopo** l'ultimo accesso, cosi'
-  /// a ogni accesso nuovo si rivedono, e riaprendo l'app no.
-  ///
-  /// Senza l'ora della firma non vale: e' anche il momento fra la spunta e la
-  /// risposta del server, e li' la schermata dei consensi resta dov'e'. Senza
-  /// l'ora dell'accesso vale: non si puo' sapere, e il server rimette comunque
-  /// l'account da firmare a ogni pubblicazione.
-  bool firmaValePerLAccesso(DateTime? accesso) {
-    if (!firmaAOgniAccesso) {
-      return true;
-    }
-
-    final firma = legalAcceptedAt;
-
-    if (firma == null) {
-      return false;
-    }
-
-    return accesso == null || !firma.isBefore(accesso);
-  }
-
   static List<int>? _numeriDellaVersione(String versione) {
     final numeri = versione.split('.').map(int.tryParse).toList();
 
@@ -286,7 +260,6 @@ class UserProfile {
     String? photoStoragePath,
     String? legalVersion,
     DateTime? legalAcceptedAt,
-    bool? firmaAOgniAccesso,
     bool? marketingConsent,
     bool? tutorialSeen,
     bool? phoneVerified,
@@ -310,7 +283,6 @@ class UserProfile {
       photoStoragePath: photoStoragePath ?? this.photoStoragePath,
       legalVersion: legalVersion ?? this.legalVersion,
       legalAcceptedAt: legalAcceptedAt ?? this.legalAcceptedAt,
-      firmaAOgniAccesso: firmaAOgniAccesso ?? this.firmaAOgniAccesso,
       marketingConsent: marketingConsent ?? this.marketingConsent,
       tutorialSeen: tutorialSeen ?? this.tutorialSeen,
       phoneVerified: phoneVerified ?? this.phoneVerified,
@@ -349,7 +321,6 @@ class UserProfile {
         // solo `updatedAt`, che cambia insieme alla firma.
         other.legalVersion == legalVersion &&
         other.legalAcceptedAt == legalAcceptedAt &&
-        other.firmaAOgniAccesso == firmaAOgniAccesso &&
         other.tutorialSeen == tutorialSeen &&
         other.phoneVerified == phoneVerified &&
         other.streak == streak &&
@@ -374,7 +345,6 @@ class UserProfile {
     onboardingCompleted,
     legalVersion,
     legalAcceptedAt,
-    firmaAOgniAccesso,
     tutorialSeen,
     phoneVerified,
     streak,

@@ -30,7 +30,6 @@ void main() {
     'il livello accanto al nome, con il nome quando le regole ci sono',
     (tester) async {
       const regole = RegoleDelGioco(
-        giornaliere: [],
         permanenti: [],
         livelli: [
           LivelloDefinito(numero: 1, nome: 'Novizio', xp: 0),

@@ -261,9 +261,13 @@ class FirestoreFriendsRepository {
         .limit(quanti)
         .snapshots()
         .map((snapshot) {
-          final conteggio = campo == 'totalWonCents'
-              ? 'totalWonCount'
-              : 'totalStakedCount';
+          // Per i soldi si ordina sui soldi e si conta sulle gare; per le
+          // vittorie si ordina sulle gare, e i soldi restano accanto.
+          final conteggio = switch (campo) {
+            'totalWonCents' || 'totalWonCount' => 'totalWonCount',
+            _ => 'totalStakedCount',
+          };
+          final soldi = campo == 'totalWonCount' ? 'totalWonCents' : campo;
 
           return [
             for (final documento in snapshot.docs)
@@ -271,7 +275,7 @@ class FirestoreFriendsRepository {
                 LeaderRow(
                   userId: documento.id,
                   username: documento.data()['username'] as String? ?? '',
-                  cents: (documento.data()[campo] as num?)?.toInt() ?? 0,
+                  cents: (documento.data()[soldi] as num?)?.toInt() ?? 0,
                   count: (documento.data()[conteggio] as num?)?.toInt() ?? 0,
                 ),
           ];

@@ -27,10 +27,10 @@ import 'package:crasy/features/payments/presentation/widgets/wallet_card.dart';
 import 'package:crasy/features/profile/domain/entities/user_profile.dart';
 import 'package:crasy/features/profile/presentation/controllers/profile_edit_controller.dart';
 import 'package:crasy/features/profile/presentation/providers/user_profile_providers.dart';
+import 'package:crasy/features/profile/presentation/widgets/imprese.dart';
 import 'package:crasy/features/profile/presentation/widgets/profile_settings.dart';
 import 'package:crasy/features/profile/presentation/widgets/profile_shelf.dart';
 import 'package:crasy/features/profile/presentation/widgets/streak_badge.dart';
-import 'package:crasy/features/profile/presentation/widgets/trophy_card.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,7 +54,26 @@ class ProfilePage extends ConsumerStatefulWidget {
 }
 
 class _ProfilePageState extends ConsumerState<ProfilePage> {
+  /// La mensola aperta. Le vittorie non sono piu' una mensola: stanno nelle
+  /// imprese, e tutte insieme si aprono dal numero VINTE.
   ProfileShelf _shelf = ProfileShelf.live;
+
+  /// Dove stanno le mensole, per portarci chi tocca LANCIATE.
+  final _mensole = GlobalKey();
+
+  void _apriLaMensola(ProfileShelf mensola) {
+    setState(() => _shelf = mensola);
+
+    final dove = _mensole.currentContext;
+
+    if (dove != null) {
+      Scrollable.ensureVisible(
+        dove,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +89,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final shown = liveEntries(entries, live);
     final trophies = mieiTrofei.valueOrNull ?? const [];
     final commissions = visibleCommissions(mieLanciate.valueOrNull ?? const []);
+    final mensola = _shelf;
 
     // **Un numero che non si sa ancora e' un trattino, non uno zero.** Prima
     // VINTE, LANCIATE, TI SEGUONO e SEGUI partivano tutti da 0 e salivano un
@@ -207,6 +227,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           child: _Identity(profile: profile),
                         ),
                         const SizedBox(height: AppSpacing.lg),
+                        // **Il livello, per primo sotto la faccia**: a che
+                        // punto sei e quanto manca al prossimo. Si apre sulle
+                        // sfide.
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.page,
+                          ),
+                          child: LivelloCard(),
+                        ),
                         // Il portafoglio sta **prima** dei numeri: gli altri tre
                         // raccontano cosa hai fatto, questo dice cosa ti spetta.
                         const Padding(
@@ -215,15 +244,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           ),
                           child: WalletCard(),
                         ),
-                        // **Il livello e le sfide**, subito sotto: il
-                        // portafoglio dice cosa ti spetta, questo cosa ti
-                        // manca per il prossimo passo. Si apre sulle sfide.
-                        const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: AppSpacing.page,
-                          ),
-                          child: LivelloCard(),
-                        ),
+                        // **Le imprese, sotto il portafoglio**: le foto che
+                        // hanno vinto, prima dei numeri e delle mensole. Vedi
+                        // `ImpreseStrip`.
+                        if (trophies.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          ImpreseStrip(vinte: trophies, mie: true),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                         const SizedBox(height: AppSpacing.xs),
                         _Stats(
                           wins: mieiTrofei.hasValue ? trophies.length : null,
@@ -233,6 +261,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           followers: followersNoti ? followers : null,
                           following: seguitiNoti ? following : null,
                           pending: ref.watch(newFollowersCountProvider),
+                          onWins: () => mostraTutteLeVittorie(
+                            context,
+                            vinte: trophies,
+                            mie: true,
+                          ),
+                          onLaunched: () =>
+                              _apriLaMensola(ProfileShelf.commissioned),
                         ),
                         // **Il cassetto di chi conosci.** Si apre da qui e non
                         // porta da nessuna parte: chiudere l'app per trovare
@@ -241,15 +276,20 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                         const SuggestedDrawer(),
                         const SizedBox(height: AppSpacing.xl),
                         ProfileShelfTabs(
-                          selected: _shelf,
+                          key: _mensole,
+                          selected: mensola,
                           onPick: (shelf) => setState(() => _shelf = shelf),
+                          conti: {
+                            ProfileShelf.live: shown.length,
+                            ProfileShelf.commissioned: commissions.length,
+                          },
                         ),
                         // **Ogni mensola aspetta la sua fonte.** Prima la
                         // scritta della mensola vuota compariva subito — "Non
                         // sei in nessuna gara" a chi ne aveva tre — e le foto
                         // arrivavano dopo, al suo posto. Vedi
                         // `_mensolaInAttesa`.
-                        switch (_shelf) {
+                        switch (mensola) {
                           ProfileShelf.live =>
                             _mensolaInAttesa([mieFoto, gareAperte]) ??
                                 (shown.isEmpty
@@ -260,21 +300,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                             'finché la gara non finisce.',
                                       )
                                     : _EntryGrid(entries: shown)),
-                          ProfileShelf.trophies =>
-                            _mensolaInAttesa([mieiTrofei]) ??
-                                (trophies.isEmpty
-                                    ? const _EmptyShelf(
-                                        title: 'Nessun trofeo, per ora',
-                                        message:
-                                            'Qui finiscono le missioni che vinci: '
-                                            'la foto resta, con quanto ti ha fatto '
-                                            'incassare. Partecipa a una challenge '
-                                            'e prenditi la prima.',
-                                      )
-                                    : TrophyGrid(
-                                        challenges: trophies,
-                                        kind: TrophyKind.won,
-                                      )),
                           ProfileShelf.commissioned =>
                             _mensolaInAttesa([mieLanciate]) ??
                                 (commissions.isEmpty
@@ -358,16 +383,18 @@ class _Identity extends ConsumerWidget {
         // **E il livello del gioco, accanto alla serie.** Ce l'hanno tutti,
         // dal primo giorno: e' lo stesso che vede chi apre questo profilo.
         const SizedBox(height: AppSpacing.xs),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xxs,
+        // Il livello sopra, i giorni di fila sotto: uno per riga, centrati.
+        Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             LivelloBadge(
               livello: livello,
               onTap: () => context.push(AppRoutes.sfide),
             ),
-            if (profile.streak >= 2) StreakBadge(giorni: profile.streak),
+            if (profile.streak >= 2) ...[
+              const SizedBox(height: AppSpacing.xxs),
+              StreakBadge(giorni: profile.streak),
+            ],
           ],
         ),
         if (profile.hasBio) ...[
@@ -556,7 +583,13 @@ class _Stats extends StatelessWidget {
     required this.followers,
     required this.following,
     this.pending = 0,
+    this.onWins,
+    this.onLaunched,
   });
+
+  /// VINTE e LANCIATE portano alla loro mensola, piu' giu' nella pagina.
+  final VoidCallback? onWins;
+  final VoidCallback? onLaunched;
 
   /// I quattro numeri sono **nulli finche' non si sanno**, e allora al loro
   /// posto va un trattino: vedi la pagina, dove si decide.
@@ -590,9 +623,13 @@ class _Stats extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Stat(label: 'VINTE', value: _cifra(wins)),
+              _Stat(label: 'VINTE', value: _cifra(wins), onTap: onWins),
               _Divider(color: palette.line),
-              _Stat(label: 'LANCIATE', value: _cifra(launched)),
+              _Stat(
+                label: 'LANCIATE',
+                value: _cifra(launched),
+                onTap: onLaunched,
+              ),
               _Divider(color: palette.line),
               // **"TI SEGUONO" e "SEGUI", non "FOLLOWER" e "SEGUITI".**
               //

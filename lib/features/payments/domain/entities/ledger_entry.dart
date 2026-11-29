@@ -28,7 +28,12 @@ class LedgerEntry {
 
   final String id;
 
-  /// `prize`, `challengePayment`, `refund`, `withdrawal`, `tip`.
+  /// `prize`, `challengePayment`, `refund`, `withdrawal`, `tip`, `bonus`.
+  ///
+  /// `bonus` e' il bonus della promozione inviti (`functions/inviti.js`): un
+  /// credito promozionale **registrato ma non prelevabile**, che non entra nel
+  /// saldo del portafoglio. Si scrive qui perche' l'estratto conto deve dire
+  /// tutto quello che CRASY ha riconosciuto a una persona.
   final String kind;
 
   /// **Dal punto di vista di chi legge**: positivo quello che entra, negativo
@@ -91,16 +96,22 @@ class LedgerEntry {
       'refund' => 'RIMBORSO',
       'withdrawal' => 'PRELIEVO',
       'tip' => 'MANCIA A CRASY',
+      'bonus' => 'BONUS INVITI',
       _ => 'MOVIMENTO',
     };
   }
 
+  /// Un credito della promozione, non soldi nel portafoglio.
+  bool get promozionale => kind == 'bonus';
+
   /// Dove sono andati o da dove sono arrivati, in parole.
-  String get dove => switch (source) {
-    'card' => 'carta',
-    'wallet' => 'portafoglio',
-    'bank' => 'conto corrente',
-    'crasy' => 'portafoglio',
-    _ => '',
-  };
+  String get dove => promozionale
+      ? 'credito promozionale'
+      : switch (source) {
+          'card' => 'carta',
+          'wallet' => 'portafoglio',
+          'bank' => 'conto corrente',
+          'crasy' => 'portafoglio',
+          _ => '',
+        };
 }

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * **Le regole del gioco: sfide del giorno, traguardi, XP e livelli.**
+ * **Le regole del gioco: traguardi, XP e livelli.**
  *
  * Qui c'e' solo la logica, senza Firebase: chi conta cosa, quando una sfida e'
  * fatta, quanti XP vale, a che livello si e'. Il server (`gioco.js`) legge e
@@ -43,12 +43,6 @@ const METRICHE = {
  */
 const A_VALORE = new Set(['serieRecord']);
 
-/**
- * **Le metriche che non hanno senso in una giornata**: un record di giorni di
- * fila, o i giorni giocati, non si fanno in un giorno.
- */
-const SOLO_PERMANENTI = new Set(['serieRecord', 'giorniGiocati']);
-
 /** Le icone che l'app sa disegnare. Una sconosciuta diventa la stella. */
 const ICONE = ['foto', 'fiamma', 'amici', 'commento', 'coppa', 'serie', 'calendario', 'stella'];
 
@@ -72,7 +66,7 @@ function testo(valore, massimo, nome) {
   return pulito;
 }
 
-function sfida(grezza, giornaliera, dove) {
+function sfida(grezza, dove) {
   if (!grezza || typeof grezza !== 'object') {
     throw new Error(`${dove}: non e' una sfida.`);
   }
@@ -89,13 +83,8 @@ function sfida(grezza, giornaliera, dove) {
     throw new Error(`${id}: la metrica "${metrica}" non esiste. Si puo' usare: ${Object.keys(METRICHE).join(', ')}.`);
   }
 
-  if (giornaliera && SOLO_PERMANENTI.has(metrica)) {
-    throw new Error(`${id}: "${metrica}" non si fa in un giorno, va fra le permanenti.`);
-  }
-
   return {
     id,
-    ...(giornaliera ? { gruppo: grezza.gruppo ? testo(grezza.gruppo, 30, `${id}.gruppo`) : metrica } : {}),
     titolo: testo(grezza.titolo, 40, `${id}.titolo`),
     descrizione: testo(grezza.descrizione, 120, `${id}.descrizione`),
     icona: ICONE.includes(grezza.icona) ? grezza.icona : 'stella',
@@ -132,21 +121,13 @@ function valida(grezze) {
     throw new Error('Le regole sono vuote.');
   }
 
-  const giornaliere = grezze.giornaliere || {};
-  const elenco = Array.isArray(giornaliere.elenco) ? giornaliere.elenco : [];
-
-  if (elenco.length < 1 || elenco.length > 60) {
-    throw new Error('Le sfide giornaliere vanno da 1 a 60.');
-  }
-
-  const giorno = senzaDoppioni(
-    elenco.map((voce, i) => sfida(voce, true, `giornaliera ${i + 1}`)),
-    'giornaliere'
-  );
-
+  // **Le sfide del giorno non ci sono piu'** (29 novembre 2026). Erano quattro
+  // su sei, ogni giorno le stesse, e dopo una settimana non chiedevano piu'
+  // niente a nessuno. Un `giornaliere` scritto in `config/gioco` prima di oggi
+  // si ignora: non si valida, non si salva, e non da' piu' XP.
   const permanenti = senzaDoppioni(
     (Array.isArray(grezze.permanenti) ? grezze.permanenti : []).map((voce, i) =>
-      sfida(voce, false, `permanente ${i + 1}`)
+      sfida(voce, `permanente ${i + 1}`)
     ),
     'permanenti'
   );
@@ -177,99 +158,11 @@ function valida(grezze) {
     }
   }
 
-  const gruppi = new Set(giorno.map((voce) => voce.gruppo));
-
   return {
     versione: intero(grezze.versione === undefined ? 1 : grezze.versione, 1, 1000000, 'versione'),
-    giornaliere: {
-      quante: intero(giornaliere.quante === undefined ? 4 : giornaliere.quante, 1, 8, 'giornaliere.quante'),
-      sempre: (Array.isArray(giornaliere.sempre) ? giornaliere.sempre : [])
-        .map(String)
-        .filter((gruppo) => gruppi.has(gruppo)),
-      elenco: giorno,
-    },
     permanenti,
     livelli: scale,
   };
-}
-
-// ---------------------------------------------------------------------------
-// La scelta delle sfide del giorno
-// ---------------------------------------------------------------------------
-
-/** Un numero da un testo, sempre lo stesso per lo stesso testo (FNV-1a). */
-function impronta(testoDaMescolare) {
-  let h = 0x811c9dc5;
-
-  for (let i = 0; i < testoDaMescolare.length; i += 1) {
-    h ^= testoDaMescolare.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-
-  return h >>> 0;
-}
-
-/** Un dado che, partendo dallo stesso seme, tira sempre gli stessi numeri. */
-function dado(seme) {
-  let a = seme >>> 0;
-
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function mescola(elenco, tira) {
-  const copia = [...elenco];
-
-  for (let i = copia.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(tira() * (i + 1));
-    [copia[i], copia[j]] = [copia[j], copia[i]];
-  }
-
-  return copia;
-}
-
-/**
- * **Le sfide di oggi per una persona.**
- *
- * Diverse da persona a persona e da giorno a giorno, ma sempre le stesse per
- * la stessa persona nello stesso giorno: dipendono solo da chi e da quando.
- * Una per gruppo — foto, fiamme, amici... — cosi' la giornata chiede cose
- * diverse; i gruppi in `sempre` ci sono ogni giorno.
- */
-function sceltaDelGiorno(uid, giorno, regole) {
-  const attive = regole.giornaliere.elenco.filter((voce) => voce.attiva);
-  const quante = Math.min(regole.giornaliere.quante, attive.length);
-  const tira = dado(impronta(`${uid}|${giorno}`));
-  const gruppi = [...new Set(attive.map((voce) => voce.gruppo))];
-  const sempre = regole.giornaliere.sempre.filter((gruppo) => gruppi.includes(gruppo));
-  const ordine = [...sempre, ...mescola(gruppi.filter((gruppo) => !sempre.includes(gruppo)), tira)];
-  const scelte = [];
-
-  for (const gruppo of ordine) {
-    if (scelte.length >= quante) {
-      break;
-    }
-
-    const delGruppo = attive.filter((voce) => voce.gruppo === gruppo);
-    scelte.push(delGruppo[Math.floor(tira() * delGruppo.length)].id);
-  }
-
-  // Meno gruppi che posti: si riempie con le altre, sempre a caso ma fisso.
-  for (const voce of mescola(attive.filter((v) => !scelte.includes(v.id)), tira)) {
-    if (scelte.length >= quante) {
-      break;
-    }
-
-    scelte.push(voce.id);
-  }
-
-  return scelte;
 }
 
 // ---------------------------------------------------------------------------
@@ -310,9 +203,10 @@ function livelloDi(xp, livelli) {
 }
 
 /**
- * **Il giorno nuovo.** Le sfide di ieri restano com'erano — fatte o no — e
- * arrivano quelle di oggi, con i contatori a zero. Chi non apre l'app per una
- * settimana non si ritrova sette giornate arretrate: si ritrova oggi.
+ * **Il giorno nuovo**: i contatori di oggi ripartono da zero. Non c'e' piu'
+ * nessuna sfida del giorno da scegliere: `oggi.scelte` resta vuoto, e c'e'
+ * ancora solo perche' le versioni dell'app uscite prima di toglierle lo
+ * leggono.
  */
 function rinnova(stato, regole, uid, oggi) {
   if (stato.giorno === oggi && stato.oggi && Array.isArray(stato.oggi.scelte)) {
@@ -323,7 +217,7 @@ function rinnova(stato, regole, uid, oggi) {
     ...statoIniziale(),
     ...stato,
     giorno: oggi,
-    oggi: { scelte: sceltaDelGiorno(uid, oggi, regole), contatori: {}, completate: {} },
+    oggi: { scelte: [], contatori: {}, completate: {} },
   };
 }
 
@@ -370,8 +264,8 @@ function decidi(evento, attivo, oggi) {
  * **Un fatto entra nello stato: contatori, sfide fatte, XP, livello.**
  *
  * `delta` per i conteggi (+1, -1), `valore` per i record. Torna lo stato nuovo
- * e i premi da scrivere, ognuno con la sua chiave: quella che lo rende unico
- * per sempre (`p_...`) o per quel giorno (`g_giorno_...`). Una sfida fatta non
+ * e i premi da scrivere, ognuno con la chiave che lo rende unico per sempre
+ * (`p_...`). Una sfida fatta non
  * si disfa quando un contatore scende: i punti dati restano dati, ma per
  * riprenderli bisogna rifare tutto da capo con fatti nuovi.
  */
@@ -401,15 +295,6 @@ function applica({ stato, regole, uid, oggi, metrica, delta = 0, valore = null, 
 
   const premi = [];
 
-  for (const id of nuovo.oggi.scelte) {
-    const voce = regole.giornaliere.elenco.find((v) => v.id === id);
-
-    if (voce && !nuovo.oggi.completate[id] && (nuovo.oggi.contatori[voce.metrica] || 0) >= voce.obiettivo) {
-      nuovo.oggi.completate[id] = adesso;
-      premi.push({ chiave: `g_${oggi}_${id}`, tipo: 'giornaliera', sfida: id, titolo: voce.titolo, xp: voce.xp, giorno: oggi });
-    }
-  }
-
   for (const voce of regole.permanenti) {
     if (voce.attiva && !nuovo.completate[voce.id] && (nuovo.contatori[voce.metrica] || 0) >= voce.obiettivo) {
       nuovo.completate[voce.id] = adesso;
@@ -429,7 +314,6 @@ module.exports = {
   A_VALORE,
   ICONE,
   valida,
-  sceltaDelGiorno,
   statoIniziale,
   livelloDi,
   rinnova,

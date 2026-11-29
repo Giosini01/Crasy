@@ -1,18 +1,15 @@
 import 'dart:async';
 
 import 'package:crasy/app.dart';
-import 'package:crasy/core/constants/app_routes.dart';
 import 'package:crasy/core/legal/legal_documents.dart';
 import 'package:crasy/core/utils/provider_cache.dart';
 import 'package:crasy/core/widgets/opening_curtain.dart';
 import 'package:crasy/features/auth/domain/entities/app_user.dart';
 import 'package:crasy/features/auth/presentation/providers/auth_providers.dart';
 import 'package:crasy/features/challenges/presentation/providers/challenge_providers.dart';
-import 'package:crasy/features/profile/data/mappers/user_profile_mapper.dart';
 import 'package:crasy/features/profile/domain/entities/user_profile.dart';
 import 'package:crasy/features/profile/domain/repositories/user_profile_repository.dart';
 import 'package:crasy/features/profile/presentation/providers/user_profile_providers.dart';
-import 'package:crasy/routing/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -170,118 +167,5 @@ void main() {
     expect(accetto(), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-  });
-  group("l'account della revisione di Apple", () {
-    final firmataAlle = DateTime.utc(2026, 11, 6, 10);
-
-    /// Dove porta l'app chi ha fatto l'accesso a [accesso], con [profilo].
-    Future<String> doveVa(UserProfile profilo, {DateTime? accesso}) async {
-      final auth = FakeAuthRepository(
-        currentUser: AppUser(
-          id: persona.id,
-          email: persona.email,
-          emailVerified: true,
-          lastSignInAt: accesso,
-        ),
-      );
-      final container = ProviderContainer(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(auth),
-          currentUserProfileProvider.overrideWith(
-            (ref) => Stream.value(profilo),
-          ),
-        ],
-      );
-
-      addTearDown(() {
-        auth.dispose();
-        container.dispose();
-      });
-
-      await container.read(currentUserProfileProvider.future);
-      await container.pump();
-
-      return container.read(sessionLandingRouteProvider);
-    }
-
-    final revisore = senzaFirma.copyWith(
-      legalVersion: LegalTexts.version,
-      legalAcceptedAt: firmataAlle,
-      firmaAOgniAccesso: true,
-    );
-
-    test(
-      'a ogni accesso nuovo rivede i Termini, anche se li aveva firmati',
-      () async {
-        final dove = await doveVa(
-          revisore,
-          accesso: firmataAlle.add(const Duration(hours: 2)),
-        );
-
-        expect(dove, AppRoutes.consents);
-      },
-    );
-
-    test("riaprendo l'app, dopo averli firmati, non li rivede", () async {
-      // L'accesso e' quello di prima della firma: e' la stessa sessione.
-      final dove = await doveVa(
-        revisore,
-        accesso: firmataAlle.subtract(const Duration(minutes: 1)),
-      );
-
-      expect(dove, AppRoutes.challenges);
-    });
-
-    test('mentre la firma arriva al server, resta sui Termini', () async {
-      final inViaggio = UserProfile(
-        id: persona.id,
-        username: 'appreview',
-        birthDate: DateTime(1996),
-        createdAt: null,
-        updatedAt: null,
-        onboardingCompleted: true,
-        phoneVerified: true,
-        contactsPromptSeen: true,
-        permissionsSeen: true,
-        tutorialSeen: true,
-        legalVersion: LegalTexts.version,
-        firmaAOgniAccesso: true,
-      );
-
-      expect(await doveVa(inViaggio, accesso: firmataAlle), AppRoutes.consents);
-    });
-
-    test('per tutti gli altri i Termini restano una volta sola', () async {
-      final qualcuno = revisore.copyWith(firmaAOgniAccesso: false);
-
-      expect(
-        await doveVa(
-          qualcuno,
-          accesso: firmataAlle.add(const Duration(days: 30)),
-        ),
-        AppRoutes.challenges,
-      );
-      expect(
-        await doveVa(
-          senzaFirma.copyWith(legalVersion: LegalTexts.version),
-          accesso: firmataAlle,
-        ),
-        AppRoutes.challenges,
-        reason: "una firma vecchia, senza ora, vale per chi non e' il revisore",
-      );
-    });
-
-    test('il segno si legge dal database', () {
-      expect(
-        UserProfileMapper.fromFirestore('x', {
-          'firmaAOgniAccesso': true,
-        }).firmaAOgniAccesso,
-        isTrue,
-      );
-      expect(
-        UserProfileMapper.fromFirestore('x', const {}).firmaAOgniAccesso,
-        isFalse,
-      );
-    });
   });
 }
