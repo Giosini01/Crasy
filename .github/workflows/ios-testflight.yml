@@ -40,6 +40,8 @@ on:
       - 'storage.rules'
       - 'functions/**'
       - 'web/admin/**'
+      # Le pagine del sito non entrano nell'app: si pubblicano da sole.
+      - 'web/**'
       # Quello che riguarda solo Android non fa partire una build per TestFlight.
       - 'android/**'
       - '.github/workflows/android-app-distribution.yml'

@@ -40,6 +40,8 @@ on:
       - 'storage.rules'
       - 'functions/**'
       - 'web/admin/**'
+      # Le pagine del sito non entrano nell'app: si pubblicano da sole.
+      - 'web/**'
 
 concurrency:
   group: android-app-distribution
