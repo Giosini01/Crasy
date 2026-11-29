@@ -60,11 +60,45 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # **Gradle in cache**: i pacchetti scaricati restano fra una build e
+      # l'altra, e Maven Central si chiama molto meno spesso.
       - name: Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+
+      # **Maven Central da un mirror, provato per primo.** Il 29 novembre 2026
+      # la build e' caduta con "429 Too Many Requests": Maven Central aveva
+      # chiuso la porta ai server di GitHub, e Gradle non riusciva a scaricare
+      # i pacchetti Kotlin della build interna di Flutter. Il mirror di Google
+      # ha gli stessi file; se non ha qualcosa (i marcatori dei plugin) si
+      # passa al Plugin Portal come prima. Solo nelle impostazioni, perche' la
+      # build interna di Flutter rifiuta repository aggiunti ai progetti
+      # (FAIL_ON_PROJECT_REPOS). Provato in locale con --refresh-dependencies.
+      - name: Maven Central da un mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/specchio-maven-central.gradle <<'EOF'
+          def specchio = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven {
+                      name = 'SpecchioMavenCentral'
+                      url = specchio
+                  }
+                  gradlePluginPortal()
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  maven {
+                      name = 'SpecchioMavenCentral'
+                      url = specchio
+                  }
+              }
+          }
+          EOF
 
       - name: Flutter 3.44.9
         # La stessa versione della build per iPhone: le due app devono essere
