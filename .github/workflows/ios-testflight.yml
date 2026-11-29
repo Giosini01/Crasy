@@ -40,6 +40,9 @@ on:
       - 'storage.rules'
       - 'functions/**'
       - 'web/admin/**'
+      # Quello che riguarda solo Android non fa partire una build per TestFlight.
+      - 'android/**'
+      - '.github/workflows/android-app-distribution.yml'
 
 # Su repo pubblico i secret non sono leggibili dalle pull request dei fork:
 # questo workflow gira solo su push a main e su avvio manuale.
