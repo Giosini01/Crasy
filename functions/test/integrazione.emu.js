@@ -636,6 +636,20 @@ test('i soldi: quello che costa il modello e quello che costa Stripe', async () 
   assert.equal(conti.inBanca, 500);
   assert.equal(conti.ai.giudizi, dopo.oggi.giudizi);
 
+  // **Il conto, dalle stesse righe.** Un numero solo per panoramica, Soldi e Spese:
+  // l'incasso finto non ha una missione dietro (e' "altro"), le spese di Stripe ci
+  // sono tutte, e il risultato e' entrate meno spese, al centesimo.
+  const ilConto = await pannelloCome('conto', { giorni: 30 });
+
+  assert.equal(ilConto.giorni, 30);
+  assert.equal(ilConto.giro.incassato, 1000);
+  assert.equal(ilConto.giro.ricaricheFondo, 1000);
+  assert.equal(ilConto.giro.aiVincitori, 400);
+  assert.equal(ilConto.entrate.totale, 0);
+  assert.equal(ilConto.risultato, ilConto.entrate.totale - ilConto.uscite.totale);
+  assert.ok(ilConto.uscite.stripe > 0, 'le spese di Stripe ci sono');
+  assert.ok(Array.isArray(ilConto.perche));
+
   const numeri = await pannelloCome('panoramica');
 
   assert.equal(numeri.ai.oggi.giudizi, dopo.oggi.giudizi);

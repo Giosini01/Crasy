@@ -38,7 +38,8 @@ const payments = require('./payments');
 const posta = require('./posta');
 const sospensioni = require('./sospensioni');
 const { autoreDi } = require('./autori');
-const { togliLaFoto, rimuoviLaMissione } = require('./admin');
+const { togliLaFoto, rimuoviLaMissione, guadagniDelPeriodo } = require('./admin');
+const contoDiCrasy = require('./conto');
 const { PROVE } = require('./prove_missioni');
 const speseDiCrasy = require('./spese');
 const { registra } = require('./registro');
@@ -794,35 +795,19 @@ async function contiStripe({ giorni }) {
   const quanti = Math.min(Math.max(Number(giorni) || 30, 1), 365);
   const daQuando = Math.floor(Date.now() / 1000) - quanti * 24 * 60 * 60;
   const stripe = payments.stripeClient();
-  const conti = { altreSpese: 0, rimborsi: 0, aiVincitori: 0, inBanca: 0, altro: 0, voci: {} };
+  const movimenti = [];
 
+  // Con la fonte: e' li' che sta scritto se un annullamento di un premio e' l'euro di
+  // spese di un prelievo. Vedi `voceDelMovimento` in conto.js.
   for await (const movimento of stripe.balanceTransactions.list({
     limit: 100,
     created: { gte: daQuando },
+    expand: ['data.source'],
   })) {
-    const { type: tipo, amount: quanto = 0, fee = 0 } = movimento;
-
-    // Gli incassi li conta gia' `adminGuadagni`, con le loro spese.
-    if (tipo === 'charge' || tipo === 'payment') {
-      continue;
-    }
-
-    conti.altreSpese += fee;
-
-    if (movimento.reporting_category === 'fee' || /(^|_)fee$/.test(tipo)) {
-      conti.altreSpese += -quanto;
-    } else if (/refund/.test(tipo) && !/^transfer/.test(tipo)) {
-      conti.rimborsi += -quanto;
-    } else if (/^transfer/.test(tipo)) {
-      conti.aiVincitori += -quanto;
-    } else if (/^payout/.test(tipo)) {
-      conti.inBanca += -quanto;
-    } else {
-      conti.altro += quanto;
-    }
-
-    conti.voci[tipo] = (conti.voci[tipo] || 0) + 1;
+    movimenti.push(movimento);
   }
+
+  const conti = contoDiCrasy.sommaIMovimenti(movimenti);
 
   const fogli = await db
     .collection(missioni.SPESE)
@@ -830,6 +815,29 @@ async function contiStripe({ giorni }) {
     .get();
 
   return { giorni: quanti, ...conti, ai: sommaLeSpese(fogli.docs) };
+}
+
+/**
+ * **Il conto di CRASY nel periodo**: entrate tue, spese voce per voce, risultato, e
+ * perche'. Lo leggono la panoramica, Soldi e Spese: un numero solo per tutte. Vedi
+ * `conto.js`. Ogni fonte per conto suo: se una non risponde, il conto dice quale.
+ */
+async function contoDelPeriodo({ giorni }) {
+  const quanti = Math.min(Math.max(Number(giorni) || 30, 1), 365);
+  const [guadagni, conti, spese] = await Promise.all([
+    senzaFermarsi(guadagniDelPeriodo(payments.stripeClient(), quanti), null, 'incassi'),
+    senzaFermarsi(contiStripe({ giorni: quanti }), null, 'movimenti'),
+    senzaFermarsi(tutteLeSpese({ giorni: quanti }), null, 'spese'),
+  ]);
+
+  return {
+    ...contoDiCrasy.contoEconomico({ guadagni, conti, spese }),
+    giorni: quanti,
+    // Le righe per chi vuole scendere nel dettaglio: incasso per incasso, e le spese
+    // con tutte le loro sezioni (la pagina Spese le mostra da qui).
+    incassi: guadagni ? guadagni.righe : [],
+    spese,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1832,6 +1840,7 @@ const LETTURE = {
   valutaGara,
   speseAI,
   contiStripe,
+  conto: contoDelPeriodo,
   spese: tutteLeSpese,
   gare,
   gara,

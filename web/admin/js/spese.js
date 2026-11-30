@@ -8,7 +8,6 @@
  */
 import {
   caricaIn,
-  chiama,
   chiedi,
   dillo,
   dollari,
@@ -23,6 +22,7 @@ import {
   testata,
 } from './base.js';
 import { caricaSpeseAI } from './soldi.js';
+import { perche, risultatoInBreve } from './conto.js';
 
 const PERIODI = [7, 30, 90, 365];
 const OGNI = { mese: 'al mese', anno: 'all\'anno', una: 'una tantum' };
@@ -50,36 +50,27 @@ function quantita(valore, unita) {
   return `${Number(valore).toLocaleString('it-IT', { maximumFractionDigits: decimali })} ${unita}`;
 }
 
-function riassunto(s, t) {
-  const tuaParte = t.guadagno + t.speseStripe;
-  const resta = tuaParte - s.totale;
-  const mancanti = [];
-
-  if (s.parti.stripe === null) {
-    mancanti.push('Stripe');
-  }
-
-  if (s.parti.google === null) {
-    mancanti.push('Google');
-  }
+/**
+ * **In testa, lo stesso conto di Soldi e della panoramica** (vedi `conto.js`): prima qui
+ * "ti resta davvero" si calcolava a modo suo, e non tornava con gli altri due.
+ */
+function riassunto(c) {
+  const s = c.spese;
 
   return html`
+    ${perche(c)}
     <div class="numeri">
       <div class="numero">
-        <div class="occhiello">La tua parte</div>
-        <div class="numero__cifra">${euro(tuaParte)}</div>
-        <div class="numero__nota">quello che resta a CRASY sugli incassi, prima di ogni spesa${t.guadagnoInAttesa ? html`, di cui ${euro(t.guadagnoInAttesa)} ancora in gara` : ''}</div>
+        <div class="occhiello">Entrate tue</div>
+        <div class="numero__cifra">${euro(c.entrate.totale)}</div>
+        <div class="numero__nota">missioni, mance e spese di prelievo${c.inAttesa ? html`, di cui ${euro(c.inAttesa)} ancora in gara` : ''}</div>
       </div>
       <div class="numero">
         <div class="occhiello">Tutte le spese</div>
-        <div class="numero__cifra">${euro(s.totale)}</div>
-        <div class="numero__nota">${mancanti.length ? `manca ${mancanti.join(' e ')}: non ha risposto` : s.googleVero ? 'Stripe e Google vere, AI stimata' : 'Stripe vera, Google e AI stimate'}</div>
+        <div class="numero__cifra">${euro(c.uscite.totale)}</div>
+        <div class="numero__nota">${c.mancano.length ? `manca ${c.mancano.join(', ')}: non ha risposto` : s && s.googleVero ? 'Stripe e Google vere, AI stimata' : 'Stripe vera, Google e AI stimate'}</div>
       </div>
-      <div class="numero numero--allarme">
-        <div class="occhiello occhiello--rosso">Ti resta davvero</div>
-        <div class="numero__cifra">${euro(resta)}</div>
-        <div class="numero__nota">la tua parte, meno tutte le spese</div>
-      </div>
+      ${risultatoInBreve(c)}
     </div>
     <div class="numeri" style="margin-top:12px">
       <a class="numero" href="#stripe"><div class="occhiello">Stripe</div><div class="numero__cifra">${s.parti.stripe === null ? '—' : euro(s.parti.stripe)}</div><div class="numero__nota">vero</div></a>
@@ -331,15 +322,19 @@ function sezioneFisse(f, giorni) {
 
 async function carica(dove, giorni, ridisegna) {
   await caricaIn(dove, async () => {
-    const [s, { totali: t }] = await Promise.all([
-      pannello('spese', { giorni }),
-      chiama('adminGuadagni', { giorni }),
-    ]);
+    const c = await pannello('conto', { giorni });
+    const s = c.spese;
+
+    if (!s) {
+      metti(dove, html`<p class="vuoto">Le spese non hanno risposto. Riprova tra poco.</p>`);
+
+      return;
+    }
 
     metti(
       dove,
       html`
-        ${riassunto(s, t)}
+        ${riassunto(c)}
 
         <div class="sezione" id="stripe">
           <h2>Stripe</h2>

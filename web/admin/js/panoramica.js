@@ -2,7 +2,7 @@
  * **La prima schermata: cosa c'e' da fare, e com'e' messa CRASY.** Prima il lavoro,
  * perche' e' quello che qualcuno sta aspettando; poi i numeri.
  */
-import { chiama, dollari, euro, html, metti, numero, pannello, quanti, testata } from './base.js';
+import { dollari, euro, html, metti, numero, pannello, quanti, testata } from './base.js';
 
 function riga(valore, uno, tanti, dove) {
   return valore
@@ -101,15 +101,15 @@ export async function mostraPanoramica(contenuto, _parametri, ancoraQui) {
             </div>`
           : ''}
         <div class="numeri">
-          <a class="numero" href="#/soldi">
-            <div class="occhiello occhiello--rosso">Guadagno, 30 giorni</div>
-            <div class="numero__cifra rosso" id="guadagno30">…</div>
-            <div class="numero__nota" id="guadagno30nota">Lo chiedo a Stripe</div>
+          <a class="numero" href="#/soldi" id="risultato30">
+            <div class="occhiello">Risultato, 30 giorni</div>
+            <div class="numero__cifra" id="risultato30cifra">…</div>
+            <div class="numero__nota" id="risultato30nota">Lo chiedo a Stripe</div>
           </a>
-          <a class="numero" href="#/spese">
-            <div class="occhiello">Stripe costa, 30 giorni</div>
-            <div class="numero__cifra" id="stripe30">…</div>
-            <div class="numero__nota" id="stripe30nota">Lo chiedo a Stripe</div>
+          <a class="numero" href="#/soldi">
+            <div class="occhiello">Spese, 30 giorni</div>
+            <div class="numero__cifra" id="spese30">…</div>
+            <div class="numero__nota" id="spese30nota">Lo chiedo a Stripe</div>
           </a>
           ${riquadro(
             'AI, 30 giorni',
@@ -137,28 +137,32 @@ export async function mostraPanoramica(contenuto, _parametri, ancoraQui) {
   );
 
   // **Non si aspetta.** Stripe puo' metterci qualche secondo: il resto si legge subito, e
-  // questi due numeri arrivano quando arrivano.
-  Promise.all([chiama('adminGuadagni', { giorni: 30 }), pannello('contiStripe', { giorni: 30 })])
-    .then(([guadagni, conti]) => {
+  // questi due numeri arrivano quando arrivano. **E' lo stesso conto di Soldi e Spese**
+  // (vedi `conto.js`): prima qui si faceva una sottrazione tutta sua, e i numeri delle tre
+  // pagine non tornavano.
+  pannello('conto', { giorni: 30 })
+    .then((c) => {
       if (!ancoraQui()) {
         return;
       }
 
       const $ = (id) => contenuto.querySelector(`#${id}`);
+      const sotto = c.risultato < 0;
 
-      $('guadagno30').textContent = euro(guadagni.totali.guadagno - conti.altreSpese);
-      $('guadagno30nota').textContent = guadagni.totali.guadagnoInAttesa
-        ? `di cui ${euro(guadagni.totali.guadagnoInAttesa)} ancora in gara`
-        : `su ${euro(guadagni.totali.incassato)} incassati`;
-      $('stripe30').textContent = euro(guadagni.totali.speseStripe + conti.altreSpese);
-      $('stripe30nota').textContent = 'commissioni e spese';
+      $('risultato30').classList.toggle('numero--allarme', sotto);
+      $('risultato30cifra').textContent = euro(c.risultato);
+      $('risultato30nota').textContent = sotto
+        ? `entrate ${euro(c.entrate.totale)}, spese ${euro(c.uscite.totale)}: guarda perché`
+        : `entrate ${euro(c.entrate.totale)}, spese ${euro(c.uscite.totale)}`;
+      $('spese30').textContent = euro(c.uscite.totale);
+      $('spese30nota').textContent = `di cui Stripe ${euro(c.uscite.stripe)}`;
     })
     .catch(() => {
       if (!ancoraQui()) {
         return;
       }
 
-      for (const [cifra, nota] of [['guadagno30', 'guadagno30nota'], ['stripe30', 'stripe30nota']]) {
+      for (const [cifra, nota] of [['risultato30cifra', 'risultato30nota'], ['spese30', 'spese30nota']]) {
         contenuto.querySelector(`#${cifra}`).textContent = '—';
         contenuto.querySelector(`#${nota}`).textContent = 'Stripe non ha risposto';
       }

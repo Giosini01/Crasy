@@ -1,9 +1,10 @@
 /*
- * **I soldi di CRASY**: quanto guadagni, quanto spendi, i bonifici da fare a mano.
+ * **I soldi di CRASY**: il conto del periodo, i bonifici da fare a mano, le mance.
  *
- * Su Stripe arriva tutto insieme: premi di altri, spese e la parte di CRASY. Qui si
- * divide, incasso per incasso, con le spese vere lette da Stripe. L'AI si paga in dollari
- * e a parte, quindi non si sottrae: sommare due valute farebbe un numero che non e' vero.
+ * Su Stripe arriva tutto insieme: premi di altri, spese e la parte di CRASY. Il conto li
+ * divide (vedi `conto.js`): entrate tue, spese voce per voce — Stripe, AI convertita in
+ * euro, Firebase, spese fisse — e quanto resta. E' lo stesso numero della panoramica e di
+ * Spese.
  */
 import {
   caricaIn,
@@ -22,6 +23,7 @@ import {
   tasti,
   testata,
 } from './base.js';
+import { estratto } from './conto.js';
 
 const PERIODI = [7, 30, 90, 365];
 
@@ -29,76 +31,13 @@ function nomePeriodo(giorni) {
   return giorni === 365 ? 'Un anno' : `${giorni} giorni`;
 }
 
+/**
+ * **Il conto del periodo, per filo e per segno.** Lo stesso della panoramica e di Spese:
+ * vedi `conto.js`.
+ */
 async function caricaGuadagni(dove, giorni) {
   await caricaIn(dove, async () => {
-    const [{ totali: t, righe }, conti] = await Promise.all([
-      chiama('adminGuadagni', { giorni }),
-      pannello('contiStripe', { giorni }),
-    ]);
-    const tiResta = t.guadagno - conti.altreSpese;
-    const costaStripe = t.speseStripe + conti.altreSpese;
-
-    metti(
-      dove,
-      html`
-        <div class="occhiello occhiello--rosso" style="margin-bottom:10px">Quanto guadagni</div>
-        <div class="numeri">
-          <div class="numero">
-            <div class="occhiello occhiello--rosso">Ti resta</div>
-            <div class="numero__cifra rosso">${euro(tiResta)}</div>
-            ${t.guadagnoInAttesa ? html`<div class="numero__nota">di cui ${euro(t.guadagnoInAttesa)} su missioni ancora in gara: possono tornare indietro</div>` : html`<div class="numero__nota">tolte le spese di Stripe</div>`}
-          </div>
-          <div class="numero"><div class="occhiello">Hai incassato</div><div class="numero__cifra">${euro(t.incassato)}</div></div>
-          <div class="numero"><div class="occhiello">Per i vincitori</div><div class="numero__cifra">${euro(t.aiVincitori)}</div><div class="numero__nota">${euro(conti.aiVincitori)} già girati ai loro conti</div></div>
-          ${t.mance ? html`<div class="numero"><div class="occhiello">Mance</div><div class="numero__cifra">${euro(t.mance)}</div></div>` : ''}
-          ${t.altro ? html`<div class="numero"><div class="occhiello">Altro, non guadagno</div><div class="numero__cifra">${euro(t.altro)}</div></div>` : ''}
-          <div class="numero"><div class="occhiello">Mandati in banca</div><div class="numero__cifra">${euro(conti.inBanca)}</div></div>
-        </div>
-
-        <div class="occhiello occhiello--rosso" style="margin:22px 0 10px">Quanto spendi</div>
-        <div class="numeri">
-          <div class="numero">
-            <div class="occhiello">Stripe</div>
-            <div class="numero__cifra">${euro(costaStripe)}</div>
-            <div class="numero__nota">${euro(t.speseStripe)} sugli incassi, ${euro(conti.altreSpese)} a parte</div>
-          </div>
-          <div class="numero">
-            <div class="occhiello">Rimborsi fatti</div>
-            <div class="numero__cifra">${euro(conti.rimborsi)}</div>
-            <div class="numero__nota">soldi tornati, non è una spesa</div>
-          </div>
-          <div class="numero">
-            <div class="occhiello">AI</div>
-            <div class="numero__cifra">${dollari(conti.ai.dollari)}</div>
-            <div class="numero__nota">${numero(conti.ai.giudizi)} giudizi pagati, ${numero(conti.ai.riusati)} riusati gratis</div>
-          </div>
-        </div>
-        <p class="sotto-riga" style="margin:10px 0 18px">L'AI è in dollari e non è sottratta da “Ti resta”. Firebase, database e abbonamenti stanno in <a href="#/spese">Spese</a>, con tutto il resto voce per voce.</p>
-
-        ${righe.length
-          ? html`<div class="tabella-giro" style="margin-top:14px"><table>
-              <thead><tr>
-                <th>Quando</th><th>Cosa</th><th class="num">Pagato</th><th class="num">Reso</th>
-                <th class="num">Stripe</th><th class="num">Al vincitore</th><th class="num">Tuo</th><th>Stato</th>
-              </tr></thead>
-              <tbody>
-                ${righe.map(
-                  (r) => html`<tr>
-                    <td class="nowrap">${quando(r.quando)}</td>
-                    <td>${r.cosa}${r.titolo ? html`<div class="sotto-riga">${r.titolo}</div>` : ''}</td>
-                    <td class="num">${euro(r.pagato)}</td>
-                    <td class="num">${r.reso ? euro(r.reso) : '—'}</td>
-                    <td class="num">${euro(r.stripe)}</td>
-                    <td class="num">${r.alVincitore ? euro(r.alVincitore) : '—'}</td>
-                    <td class="num"><b class="${r.tuo < 0 ? 'rosso' : ''}">${euro(r.tuo)}</b></td>
-                    <td class="sotto-riga">${r.stato}</td>
-                  </tr>`
-                )}
-              </tbody>
-            </table></div>`
-          : html`<p class="vuoto">Nessun incasso nel periodo.</p>`}
-      `
-    );
+    metti(dove, estratto(await pannello('conto', { giorni })));
   });
 }
 
@@ -209,7 +148,7 @@ export async function mostraSoldi(contenuto) {
       ${testata('Soldi')}
 
       <div>
-        <h2>I conti</h2>
+        <h2>Il conto</h2>
         <div class="schede" id="periodi">
           ${PERIODI.map(
             (g) => html`<button class="scheda ${g === giorni ? 'scelta' : ''}" data-fai="periodo" data-giorni="${g}">${nomePeriodo(g)}</button>`
