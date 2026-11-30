@@ -6,6 +6,7 @@ import 'package:crasy/features/payments/data/wallet_repository.dart';
 import 'package:crasy/features/payments/domain/entities/ledger_entry.dart';
 import 'package:crasy/features/payments/domain/entities/payout_details.dart';
 import 'package:crasy/features/payments/domain/entities/prize_status.dart';
+import 'package:crasy/features/payments/domain/entities/riepilogo_conto.dart';
 import 'package:crasy/features/payments/domain/entities/saldo_spendibile.dart';
 import 'package:crasy/features/payments/domain/entities/wallet.dart';
 import 'package:crasy/services/firebase/firebase_bootstrap_result.dart';
@@ -53,6 +54,19 @@ final saldoSpendibileProvider = FutureProvider.autoDispose<SaldoSpendibile?>((
   }
 
   return ref.watch(paymentsServiceProvider).saldoSpendibile();
+});
+
+/// **Disponibili, in arrivo e banca dei prelievi**, chiesti a Stripe in una
+/// volta sola. Nullo quando non si sa: pagamenti spenti, o server che non
+/// risponde. Vedi [RiepilogoConto].
+final riepilogoContoProvider = FutureProvider.autoDispose<RiepilogoConto?>((
+  ref,
+) {
+  if (!paymentsEnabled) {
+    return null;
+  }
+
+  return ref.watch(paymentsServiceProvider).riepilogoConto();
 });
 
 /// I miei dati per il prelievo, se li ho gia' messi.

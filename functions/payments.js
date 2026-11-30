@@ -36,6 +36,7 @@
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { autoreDi } = require('./autori');
+const { bancaDelConto } = require('./banca');
 const posta = require('./posta');
 const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
@@ -1164,7 +1165,17 @@ async function statoDelConto(stripe, userRef, accountId) {
 
   await userRef.set({ payoutReady: pronto }, { merge: true });
 
-  return { pronto, prelievi, compilato };
+  // **Dove arrivano i soldi**, gia' dentro la risposta di Stripe: vedi
+  // `banca.js`. Un di piu', mai un motivo per fermare qualcosa.
+  let banca = null;
+
+  try {
+    banca = bancaDelConto(account);
+  } catch (_) {
+    banca = null;
+  }
+
+  return { pronto, prelievi, compilato, banca };
 }
 
 /** Il saldo vero sul conto Stripe di una persona, in euro: disponibile e in arrivo. */
@@ -1567,6 +1578,7 @@ exports.statoConto = onCall(
         pronto: false,
         compilato: conto.compilato,
         prelievi: conto.prelievi,
+        banca: conto.banca,
       };
     }
 
@@ -1611,6 +1623,7 @@ exports.statoConto = onCall(
       pronto: true,
       compilato: true,
       prelievi: conto.prelievi,
+      banca: conto.banca,
       disponibileCents: saldo.disponibile,
       inArrivoCents: saldo.inArrivo,
       ...spendibile,
@@ -2218,6 +2231,14 @@ exports.withdrawWallet = onCall(
           kind: 'withdrawal',
           amountCents: -suStripe,
           feeCents: speseCents,
+          // **Su quale conto e' partito, scritto sulla riga.** Se domani la
+          // banca cambia, questo prelievo resta di quella su cui e' andato.
+          ...(conto.banca
+            ? {
+                bancaNome: conto.banca.banca || '',
+                bancaUltime4: conto.banca.ultime4,
+              }
+            : {}),
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         });
       });
@@ -2260,6 +2281,7 @@ exports.withdrawWallet = onCall(
       speseCents,
       manualeCents: Math.max(0, aMano.quanto),
       inArrivoCents: saldo.inArrivo,
+      banca: conto.banca,
     };
   }
 );

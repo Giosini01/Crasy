@@ -1,5 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:crasy/core/theme/app_colors.dart';
+import 'package:crasy/features/payments/domain/entities/conto_bancario.dart';
+import 'package:crasy/features/payments/domain/entities/riepilogo_conto.dart';
 import 'package:crasy/features/payments/domain/entities/saldo_spendibile.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -127,28 +129,19 @@ class PaymentsService {
   /// Nullo quando non si sa — conto non ancora pronto, Stripe che non risponde,
   /// un server di prima. Non e' un guasto: la strada resta aperta, e l'ultima
   /// parola al momento di pagare e' comunque del server.
-  Future<SaldoSpendibile?> saldoSpendibile() async {
+  Future<SaldoSpendibile?> saldoSpendibile() async =>
+      (await riepilogoConto())?.saldo;
+
+  /// **Saldo spendibile e banca dei prelievi, in una chiamata.** Vedi
+  /// [RiepilogoConto]. Nullo se il server non risponde.
+  Future<RiepilogoConto?> riepilogoConto() async {
     try {
       final risposta = await _functions
           .httpsCallable('statoConto')
           .call<Map<Object?, Object?>>()
           .timeout(const Duration(seconds: 10));
-      final dati = risposta.data;
-      final spendibile = dati['spendibileCents'];
 
-      if (spendibile is! num) {
-        return null;
-      }
-
-      final entro = dati['inArrivoEntro'];
-
-      return SaldoSpendibile(
-        spendibileCents: spendibile.toInt(),
-        inArrivoCents: (dati['inArrivoCents'] as num?)?.toInt() ?? 0,
-        inArrivoEntro: entro is num
-            ? DateTime.fromMillisecondsSinceEpoch(entro.toInt())
-            : null,
-      );
+      return RiepilogoConto.daRisposta(risposta.data);
     } on Object {
       return null;
     }
@@ -485,6 +478,7 @@ class PaymentsService {
       int speseCents,
       int manualeCents,
       int inArrivoCents,
+      ContoBancario? banca,
     })
   >
   withdraw() async {
@@ -503,6 +497,8 @@ class PaymentsService {
       speseCents: cifra('speseCents'),
       manualeCents: cifra('manualeCents'),
       inArrivoCents: cifra('inArrivoCents'),
+      // Su quale conto e' partito, per dirlo nel messaggio di conferma.
+      banca: ContoBancario.daMappa(dati['banca']),
     );
   }
 

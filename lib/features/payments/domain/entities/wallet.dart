@@ -1,3 +1,6 @@
+import 'package:crasy/core/utils/app_date_utils.dart';
+import 'package:crasy/features/payments/domain/entities/conto_bancario.dart';
+
 /// Il portafoglio di una persona.
 ///
 /// **I premi vinti stanno su un conto Stripe a nome suo, non su CRASY.** Il
@@ -49,6 +52,67 @@ class Wallet {
   bool get canWithdraw => balanceCents >= minimumWithdrawalCents;
 
   bool get isEmpty => balanceCents <= 0 && movements.isEmpty;
+
+  /// **Entro quanti giorni lavorativi arriva un prelievo in banca.** E' la
+  /// promessa che si fa a chi preleva: "al massimo", non "di solito".
+  static const int giorniPerIlPrelievo = 3;
+
+  /// **L'ultimo prelievo, finche' non e' passato il giorno in cui arriva.**
+  ///
+  /// Dopo un prelievo il saldo scende e il movimento finisce in mezzo agli
+  /// altri: senza questo riquadro, chi ha appena chiesto i suoi soldi vede un
+  /// numero piu' basso e nessuna risposta alle due domande che ha in testa —
+  /// dove vanno, e quando arrivano.
+  WalletMovement? prelievoInViaggio(DateTime ora) {
+    WalletMovement? ultimo;
+
+    for (final movimento in movements) {
+      final quando = movimento.createdAt;
+
+      if (!movimento.isWithdrawal || quando == null) {
+        continue;
+      }
+
+      if (ultimo == null || quando.isAfter(ultimo.createdAt!)) {
+        ultimo = movimento;
+      }
+    }
+
+    final entro = ultimo?.arrivaEntro;
+
+    // **Il giorno promesso conta tutto intero**: "entro giovedi'" vale fino a
+    // giovedi' sera.
+    if (entro == null ||
+        !ora.isBefore(DateTime(entro.year, entro.month, entro.day + 1))) {
+      return null;
+    }
+
+    return ultimo;
+  }
+}
+
+/// **Il saldo diviso in due: quello che si usa adesso e quello in arrivo.**
+///
+/// Le due righe sotto il totale devono **sommare al totale**, sempre. Il totale
+/// lo scrive il server su Firestore, la parte in arrivo la dice Stripe, e le due
+/// fonti possono non coincidere al centesimo per qualche istante: se "in
+/// arrivo" superasse il totale, chi guarda leggerebbe due cifre che non
+/// tornano, e una cifra che non torna su un portafoglio si legge come un furto.
+class RipartoDelSaldo {
+  const RipartoDelSaldo._(this.disponibiliCents, this.inArrivoCents);
+
+  factory RipartoDelSaldo.di({
+    required int totaleCents,
+    required int inArrivoCents,
+  }) {
+    final totale = totaleCents < 0 ? 0 : totaleCents;
+    final inArrivo = inArrivoCents.clamp(0, totale);
+
+    return RipartoDelSaldo._(totale - inArrivo, inArrivo);
+  }
+
+  final int disponibiliCents;
+  final int inArrivoCents;
 }
 
 /// Una riga del portafoglio: un premio entrato o un prelievo uscito.
@@ -59,9 +123,27 @@ class WalletMovement {
     this.kind = '',
     this.challengeTitle = '',
     this.createdAt,
+    this.conto,
+    this.feeCents = 0,
   });
 
   final String id;
+
+  /// Le spese trattenute su un prelievo: vedi `prendiLeSpese` sul server.
+  final int feeCents;
+
+  /// **Quanto arriva davvero in banca** da un prelievo: quello uscito dal
+  /// saldo, meno le spese. E' la cifra che uno ritrovera' sull'estratto conto,
+  /// ed e' quella da dirgli.
+  int get inBancaCents {
+    final netto = -amountCents - feeCents;
+
+    return isWithdrawal && netto > 0 ? netto : 0;
+  }
+
+  /// **Su quale conto e' partito un prelievo**, scritto sulla riga quando parte.
+  /// Nullo per tutto il resto, e per i prelievi di prima che si scrivesse.
+  final ContoBancario? conto;
 
   /// Che movimento e': `prize`, `withdrawal`, `challengePayment`.
   ///
@@ -89,6 +171,26 @@ class WalletMovement {
 
   /// Se e' un premio tornato indietro: gara annullata, o nessun partecipante.
   bool get isRefund => kind == 'refund';
+
+  /// **Se sono soldi partiti verso la banca.** Sulle righe vecchie, senza
+  /// `kind`, si decide col segno, come fa [label].
+  bool get isWithdrawal =>
+      kind == 'withdrawal' || (kind.isEmpty && amountCents < 0);
+
+  /// Entro che giorno arriva in banca, se e' un prelievo: vedi
+  /// [Wallet.giorniPerIlPrelievo].
+  DateTime? get arrivaEntro {
+    final quando = createdAt;
+
+    if (!isWithdrawal || quando == null) {
+      return null;
+    }
+
+    return AppDateUtils.aggiungiGiorniLavorativi(
+      quando,
+      Wallet.giorniPerIlPrelievo,
+    );
+  }
 
   String get label {
     if (isPrize) {
@@ -130,6 +232,12 @@ class WalletMovement {
 
     if (isRefund) {
       return "Rimborso: la gara è stata annullata";
+    }
+
+    // **Un prelievo dice dove e' andato.** E' la prima cosa che si chiede chi
+    // ritrova la riga una settimana dopo, con l'estratto conto in mano.
+    if (isWithdrawal && conto != null) {
+      return 'Verso ${conto!.descrizione}';
     }
 
     return '';

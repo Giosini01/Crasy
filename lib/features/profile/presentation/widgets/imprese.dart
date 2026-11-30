@@ -209,10 +209,16 @@ class ImpreseStrip extends StatelessWidget {
 List<Challenge> dallaPiuRecente(List<Challenge> vinte) =>
     [...vinte]..sort((a, b) => b.endsAt.compareTo(a.endsAt));
 
-/// **Tutte le vittorie, in una finestra quadrata.** Si apre da "vedi tutte" e
-/// dal numero VINTE, al centro dello schermo, e **non cambia misura**: e' un
-/// quadrato fisso, e dentro le figurine si scorrono col dito. Si chiude con la
-/// X o toccando fuori. Ogni figurina si apre con un tocco, come sempre.
+/// **Tutte le vittorie, in una finestra grande quasi quanto lo schermo.** Si
+/// apre da "vedi tutte" e dal numero VINTE, e dentro le figurine si scorrono
+/// col dito. Si chiude con la X o toccando fuori. Ogni figurina si apre con un
+/// tocco, come sempre.
+///
+/// **Era un quadrato, e non bastava**: largo quanto lo schermo e alto
+/// altrettanto, su un telefono ci stavano due figurine e un terzo delle due
+/// dopo. Una finestra che si apre per mostrare "tutte" e ne mostra due e' un
+/// buco della serratura. Adesso prende tutta l'altezza, meno un margine per
+/// capire che e' una finestra e si puo' chiudere toccando fuori.
 Future<void> mostraTutteLeVittorie(
   BuildContext context, {
   required List<Challenge> vinte,
@@ -246,14 +252,17 @@ class _TutteLeVittorie extends StatelessWidget {
       (somma, gara) => somma + PrizeLedger.payoutCents(gara.prizeCents),
     );
 
-    // **Il lato del quadrato**: quanto sta nello schermo, con il margine
-    // attorno, e mai oltre i quattrocentoventi punti — su un tablet un quadrato
-    // grande quanto lo schermo non e' piu' una finestra.
-    final lato = [
-      schermo.width - AppSpacing.page * 2,
-      schermo.height - AppSpacing.xxl * 2,
-      420.0,
+    // **Larga quanto lo schermo, alta quanto lo schermo**, con un margine
+    // attorno e fuori dalle zone di sistema (tacca, barra in basso). Su un
+    // tablet la larghezza si ferma a 560 punti: oltre, due colonne di figurine
+    // diventano due poster.
+    final bordi = MediaQuery.paddingOf(context);
+    final larghezza = [
+      schermo.width - AppSpacing.md * 2,
+      560.0,
     ].reduce((a, b) => a < b ? a : b);
+    final altezza =
+        schermo.height - bordi.top - bordi.bottom - AppSpacing.lg * 2;
 
     return Center(
       child: Material(
@@ -261,8 +270,8 @@ class _TutteLeVittorie extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.lg),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
-          width: lato,
-          height: lato,
+          width: larghezza,
+          height: altezza,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

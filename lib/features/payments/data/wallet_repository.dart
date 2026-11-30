@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crasy/features/payments/domain/entities/conto_bancario.dart';
 import 'package:crasy/features/payments/domain/entities/ledger_entry.dart';
 import 'package:crasy/features/payments/domain/entities/payout_details.dart';
 import 'package:crasy/features/payments/domain/entities/wallet.dart';
@@ -178,6 +179,13 @@ class WalletRepository {
             kind: document.data()['kind'] as String? ?? '',
             challengeTitle: document.data()['challengeTitle'] as String? ?? '',
             createdAt: (document.data()['createdAt'] as Timestamp?)?.toDate(),
+            feeCents: (document.data()['feeCents'] as num?)?.toInt() ?? 0,
+            // Su quale conto e' partito un prelievo: lo scrive
+            // `withdrawWallet`. Le righe di prima non ce l'hanno.
+            conto: ContoBancario.daMappa({
+              'banca': document.data()['bancaNome'],
+              'ultime4': document.data()['bancaUltime4'],
+            }),
           ),
       ];
 

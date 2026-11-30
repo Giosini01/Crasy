@@ -99,6 +99,10 @@ abstract final class AppRoutes {
   /// aprirsi.
   static const wallet = '/portafoglio';
 
+  /// **Le impostazioni del portafoglio**: su quale conto arrivano i soldi, in
+  /// quanto tempo, con che regole. Si apre dall'ingranaggio del portafoglio.
+  static const walletSettings = '/portafoglio/impostazioni';
+
   /// **Le sfide: quelle di oggi, i traguardi, il livello.** Si apre dal
   /// riquadro del livello nel profilo, e dalla notifica di un livello nuovo.
   static const sfide = '/sfide';

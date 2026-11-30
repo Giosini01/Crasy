@@ -24,6 +24,57 @@ abstract final class AppDateUtils {
     return '${value.day} ${_months[value.month - 1]}';
   }
 
+  static const List<String> _weekdays = [
+    'lunedì',
+    'martedì',
+    'mercoledì',
+    'giovedì',
+    'venerdì',
+    'sabato',
+    'domenica',
+  ];
+
+  /// Il giorno con il suo nome: `giovedì 3 dicembre`.
+  ///
+  /// Per le date vicine, come l'arrivo di un prelievo: "entro il 3 dicembre"
+  /// obbliga a contare i giorni sul calendario, "entro giovedì" no.
+  static String formatGiornoDellaSettimana(DateTime value) {
+    return '${_weekdays[value.weekday - 1]} ${formatDayMonth(value)}';
+  }
+
+  /// **Il giorno che viene dopo [giorni] giorni lavorativi**, a mezzanotte.
+  ///
+  /// Serve a dire entro quando arriva un bonifico. Non contano i sabati, le
+  /// domeniche e le feste in cui le banche europee non si scambiano bonifici a
+  /// data fissa: Capodanno, primo maggio, Natale e Santo Stefano. Pasqua manca
+  /// di proposito: il conto e' una promessa "al massimo", e un giorno di
+  /// margine in piu' a primavera non la rompe.
+  static DateTime aggiungiGiorniLavorativi(DateTime da, int giorni) {
+    var giorno = DateTime(da.year, da.month, da.day);
+    var contati = 0;
+
+    while (contati < giorni) {
+      giorno = DateTime(giorno.year, giorno.month, giorno.day + 1);
+
+      if (_lavorativo(giorno)) {
+        contati++;
+      }
+    }
+
+    return giorno;
+  }
+
+  static bool _lavorativo(DateTime giorno) {
+    if (giorno.weekday == DateTime.saturday ||
+        giorno.weekday == DateTime.sunday) {
+      return false;
+    }
+
+    return !((giorno.month == 1 && giorno.day == 1) ||
+        (giorno.month == 5 && giorno.day == 1) ||
+        (giorno.month == 12 && (giorno.day == 25 || giorno.day == 26)));
+  }
+
   /// Quanto manca alla chiusura di una challenge.
   ///
   /// La forma cambia con la scala, e non per capriccio: a tre giorni dalla fine

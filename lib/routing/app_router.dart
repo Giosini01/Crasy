@@ -32,6 +32,7 @@ import 'package:crasy/features/payments/presentation/pages/ledger_page.dart';
 import 'package:crasy/features/payments/presentation/pages/payout_details_page.dart';
 import 'package:crasy/features/payments/presentation/pages/tip_page.dart';
 import 'package:crasy/features/payments/presentation/pages/wallet_page.dart';
+import 'package:crasy/features/payments/presentation/pages/wallet_settings_page.dart';
 import 'package:crasy/features/profile/domain/entities/user_profile.dart';
 import 'package:crasy/features/profile/presentation/pages/public_profile_page.dart';
 import 'package:crasy/features/profile/presentation/providers/user_profile_providers.dart';
@@ -419,6 +420,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         (state) => const RecentlyEndedPage(),
       ),
       _pushedRoute(AppRoutes.wallet, (state) => const WalletPage()),
+      _pushedRoute(
+        AppRoutes.walletSettings,
+        (state) => const WalletSettingsPage(),
+      ),
       _pushedRoute(AppRoutes.sfide, (state) => const SfidePage()),
       _pushedRoute(AppRoutes.ledger, (state) => const LedgerPage()),
       _pushedRoute(AppRoutes.tip, (state) => const TipPage()),

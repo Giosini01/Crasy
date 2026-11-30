@@ -861,6 +861,18 @@ test('il saldo dice quanto si puo spendere adesso, e cosa e ancora in arrivo', a
         capabilities: { transfers: 'active' },
         payouts_enabled: true,
         details_submitted: true,
+        external_accounts: {
+          data: [
+            {
+              object: 'bank_account',
+              bank_name: 'INTESA SANPAOLO',
+              last4: '4821',
+              account_holder_name: 'Mario Rossi',
+              currency: 'eur',
+              default_for_currency: true,
+            },
+          ],
+        },
       }),
     },
     balance: { retrieve: saldoVero },
@@ -882,6 +894,12 @@ test('il saldo dice quanto si puo spendere adesso, e cosa e ancora in arrivo', a
     const esito = await chiama(payments.statoConto, {}, chi);
 
     assert.equal(esito.pronto, true);
+    // Dove arrivano i soldi: la banca vera, quella che sta su Stripe.
+    assert.deepEqual(esito.banca, {
+      banca: 'INTESA SANPAOLO',
+      ultime4: '4821',
+      intestatario: 'Mario Rossi',
+    });
     assert.equal(esito.spendibileCents, 10);
     assert.equal(esito.inArrivoCents, 90);
     assert.equal(esito.inArrivoEntro, entro * 1000);

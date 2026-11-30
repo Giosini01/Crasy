@@ -14,9 +14,13 @@ import 'package:go_router/go_router.dart';
 
 /// Il portafoglio, in cima al profilo.
 ///
-/// E' l'unico riquadro colorato dell'app e si merita l'eccezione: e' il posto
-/// in cui CRASY mantiene la promessa che fa in home. Sta in cima perche' e'
-/// l'unica cosa del profilo che **vale del denaro**.
+/// Sta in cima perche' e' l'unica cosa del profilo che **vale del denaro**.
+/// **Senza fondo colorato**: il rosa di prima lo faceva sembrare un avviso, e
+/// il rosso resta solo sulla cifra, che e' la cosa da vedere.
+///
+/// Sotto la cifra, quando Stripe lo dice, **quanto si puo' usare adesso e
+/// quanto e' ancora in arrivo**: il totale da solo prometteva dei soldi che a
+/// volte non si potevano ancora toccare.
 ///
 /// **Dice quanto, e si apre.** Il prelievo stava qui dentro, in un tasto
 /// piccolo accanto alla cifra, in mezzo a una schermata che parla di tutt'altro
@@ -51,6 +55,18 @@ class WalletCard extends ConsumerWidget {
     // una cifra, e non e' quella vera.
     final guasto = fonte.hasError && !fonte.hasValue;
 
+    // **Disponibili e in arrivo**, solo quando Stripe li dice. Si chiedono
+    // solo a chi ha qualcosa: a saldo zero non c'e' niente da dividere.
+    final saldo = paymentsEnabled && balance > 0
+        ? ref.watch(riepilogoContoProvider).valueOrNull?.saldo
+        : null;
+    final riparto = saldo == null
+        ? null
+        : RipartoDelSaldo.di(
+            totaleCents: balance,
+            inArrivoCents: saldo.inArrivoCents,
+          );
+
     return GestureDetector(
       onTap: () => context.push(AppRoutes.wallet),
       behavior: HitTestBehavior.opaque,
@@ -58,8 +74,8 @@ class WalletCard extends ConsumerWidget {
         margin: const EdgeInsets.only(bottom: AppSpacing.md),
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: palette.accentTint,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: palette.line),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,13 +84,16 @@ class WalletCard extends ConsumerWidget {
               children: [
                 Text(
                   'PORTAFOGLIO',
-                  style: texts.labelSmall?.copyWith(color: palette.accent),
+                  style: texts.labelSmall?.copyWith(
+                    color: palette.textFaint,
+                    letterSpacing: 1.2,
+                  ),
                 ),
                 const Spacer(),
                 Icon(
                   Icons.chevron_right_rounded,
                   size: 18,
-                  color: palette.accent,
+                  color: palette.textFaint,
                 ),
               ],
             ),
@@ -87,13 +106,42 @@ class WalletCard extends ConsumerWidget {
                 style: texts.displaySmall?.copyWith(color: palette.accent),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(
-                guasto
-                    ? 'Non riusciamo a leggere il portafoglio. Riprova tra '
-                          'poco.'
-                    : _note(wallet),
-                style: texts.bodySmall?.copyWith(color: palette.textSecondary),
-              ),
+              if (!guasto && riparto != null)
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: AppMoney.format(riparto.disponibiliCents),
+                        style: TextStyle(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const TextSpan(text: ' disponibili · '),
+                      TextSpan(
+                        text: AppMoney.format(riparto.inArrivoCents),
+                        style: TextStyle(
+                          color: palette.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const TextSpan(text: ' in arrivo'),
+                    ],
+                  ),
+                  style: texts.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                )
+              else
+                Text(
+                  guasto
+                      ? 'Non riusciamo a leggere il portafoglio. Riprova tra '
+                            'poco.'
+                      : _note(wallet),
+                  style: texts.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                  ),
+                ),
             ],
           ],
         ),
@@ -164,11 +212,11 @@ class PrizeTotalCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        // Senza vittorie il riquadro resta grigio: il rosso e' il colore dei
-        // soldi, e acceso su uno zero sarebbe una promessa mancata scritta a
-        // colori.
-        color: won ? palette.accentTint : palette.surfaceMuted,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        // **Come il portafoglio: un filetto, niente fondo rosa.** Il rosso sta
+        // solo sulla cifra, e senza vittorie nemmeno li': il rosso e' il colore
+        // dei soldi, e acceso su uno zero sarebbe una promessa mancata.
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: palette.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
