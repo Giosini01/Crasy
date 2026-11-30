@@ -139,8 +139,10 @@ void main() {
   group('le sfide del giorno', () {
     final sfide = _righeDi('sfide_del_giorno.json');
 
-    test('coprono tutto novembre senza ripetersi', () {
-      expect(sfide.length, greaterThanOrEqualTo(30));
+    test('coprono tutto il mese senza ripetersi', () {
+      // Una per giorno di dicembre: la riga N e' il giorno N (vedi
+      // `PRIMO_GIORNO` in functions/tool/sfide_del_giorno.js).
+      expect(sfide.length, greaterThanOrEqualTo(31));
       expect({for (final s in sfide) s['titolo']}.length, sfide.length);
     });
 

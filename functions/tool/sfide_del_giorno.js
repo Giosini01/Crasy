@@ -32,10 +32,16 @@
  * in cima alla home torna una gara di qualcuno (`dailyChallengeProvider`). Per
  * andare avanti basta spostare questa data e aggiungere consegne al file.
  */
-const FINO = '2026-11-30';
+const FINO = '2026-12-31';
 
-/** Il primo giorno della fila: dice quale consegna tocca a quale data. */
-const PRIMO_GIORNO = '2026-11-01';
+/**
+ * Il primo giorno della fila: dice quale consegna tocca a quale data.
+ *
+ * **Il primo dicembre**, cosi' la riga N del file e' il giorno N del mese: le
+ * sfide delle feste — l'albero l'8, Santa Lucia il 13, la Vigilia, Natale, il 31
+ * — cadono nel loro giorno. Le date gia' passate non si riscrivono comunque.
+ */
+const PRIMO_GIORNO = '2026-12-01';
 
 /** Deve combaciare con `Challenge.crasyUserId` dentro l'app. */
 const CRASY = 'crasy';
