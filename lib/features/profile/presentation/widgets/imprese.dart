@@ -74,7 +74,7 @@ class ImpreseStrip extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      mie ? 'LE TUE IMPRESE' : 'LE SUE IMPRESE',
+                      'IMPRESE RECENTI',
                       style: texts.labelSmall?.copyWith(
                         color: palette.accent,
                         letterSpacing: 1.2,
@@ -128,8 +128,11 @@ class ImpreseStrip extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
+        // **Solo la foto.** Sotto c'erano il premio in rosso e il nome della
+        // missione: tolti il 30 novembre 2026, per scelta. Tutto il resto si
+        // legge aprendo la figurina.
         SizedBox(
-          height: _largo * 5 / 4 + 44,
+          height: _largo * 5 / 4,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
@@ -144,53 +147,28 @@ class ImpreseStrip extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: SizedBox(
                   width: _largo,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Stack(
                     children: [
-                      Stack(
-                        children: [
-                          MediaFrame(
-                            url: gara.winnerMediaUrl,
-                            video: gara.winnerMediaKind == MediaKind.video,
-                            muted: true,
-                            radius: AppRadius.lg,
-                          ),
-                          Positioned(
-                            top: 6,
-                            left: 6,
-                            child: Container(
-                              padding: const EdgeInsets.all(5),
-                              decoration: BoxDecoration(
-                                color: palette.background,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.emoji_events_rounded,
-                                size: 14,
-                                color: palette.accent,
-                              ),
-                            ),
-                          ),
-                        ],
+                      MediaFrame(
+                        url: gara.winnerMediaUrl,
+                        video: gara.winnerMediaKind == MediaKind.video,
+                        muted: true,
+                        radius: AppRadius.lg,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        gara.prizeCents > 0
-                            ? AppMoney.format(
-                                PrizeLedger.payoutCents(gara.prizeCents),
-                              )
-                            : 'Vinta',
-                        style: texts.titleSmall?.copyWith(
-                          color: palette.accent,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        gara.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: texts.labelSmall?.copyWith(
-                          color: palette.textSecondary,
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: palette.background,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.emoji_events_rounded,
+                            size: 14,
+                            color: palette.accent,
+                          ),
                         ),
                       ),
                     ],

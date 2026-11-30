@@ -22,9 +22,10 @@ final tendenzaProvider = StreamProvider<Tendenza>((ref) {
       .handleError((Object _) {});
 });
 
-/// Il periodo di una classifica.
+/// Il periodo di una classifica. **"Oggi" non c'e' piu'**: tolto il 30 novembre
+/// 2026, per scelta. Il server continua a scrivere `classifiche/oggi`, ma
+/// nessuna schermata la legge.
 enum PeriodoDiClassifica {
-  oggi('OGGI', 'oggi'),
   settimana('SETTIMANA', 'settimana'),
   sempre('SEMPRE', '');
 

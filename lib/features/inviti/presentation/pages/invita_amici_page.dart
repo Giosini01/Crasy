@@ -14,16 +14,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// **INVITA AMICI**: il codice, quanti ne hai portati, e la promozione.
 ///
 /// ## Cosa si vede, in ordine
 ///
 /// 1. **Il codice**, grande, con i due comandi che servono: copiarlo e
-///    mandarlo. WhatsApp e Telegram hanno un tasto loro perche' sono dove la
-///    gente manda i link; Instagram e il resto passano dal foglio del
-///    telefono, che li conosce tutti.
+///    mandarlo. Si manda dal foglio di condivisione del telefono, che conosce
+///    gia' WhatsApp, Telegram, Instagram e tutto il resto.
+///
+/// **Niente grassetto, in tutta la pagina** (30 novembre 2026, per scelta): il
+/// tema di CRASY ha i titoli pesanti, e qui si usano gli stessi caratteri con i
+/// pesi normali. Vedi `_senzaGrassetto`.
 /// 2. **Quanti si sono iscritti con il tuo codice, e quanti valgono.** Sono due
 ///    numeri diversi, e va detto perche': un invito vale quando l'amico ha
 ///    confermato email e telefono e finito l'iscrizione.
@@ -165,17 +167,6 @@ class _InvitaAmiciPageState extends ConsumerState<InvitaAmiciPage> {
     );
   }
 
-  Future<void> _apri(Uri indirizzo, String codice) async {
-    final aperto = await launchUrl(
-      indirizzo,
-      mode: LaunchMode.externalApplication,
-    );
-
-    if (!aperto) {
-      await _condividi(codice);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -193,108 +184,99 @@ class _InvitaAmiciPageState extends ConsumerState<InvitaAmiciPage> {
       }
     });
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: const Text('Invita amici'),
-      ),
-      body: AppBackground(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            AppSpacing.md,
-            AppSpacing.page,
-            AppSpacing.xxl,
-          ),
-          children: [
-            const DisplayTitle('PORTA DENTRO\nI TUOI AMICI'),
-            const SizedBox(height: AppSpacing.xs),
-            const HighlightedText(
-              'Manda il tuo codice: chi si iscrive con quello entra fra i '
-              'tuoi inviti.',
-              highlight: 'il tuo codice',
+    final tema = Theme.of(context);
+
+    // **Tutta la pagina con i pesi normali.** Vedi `_senzaGrassetto`.
+    return Theme(
+      data: tema.copyWith(textTheme: _senzaGrassetto(tema.textTheme)),
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const BackButton(),
+          title: const Text('Invita amici'),
+        ),
+        body: AppBackground(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.md,
+              AppSpacing.page,
+              AppSpacing.xxl,
             ),
-            const SizedBox(height: AppSpacing.xl),
-            _CodiceGrande(
-              codice: codice,
-              caricando: codice.isEmpty && (_chiedendo || stato.isLoading),
-              guasto: codice.isEmpty ? _guasto : null,
-              riprova: _chiediIlCodiceSeServe,
-              copia: codice.isEmpty ? null : () => _copia(codice),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            if (codice.isNotEmpty) ...[
-              _TastoCondividi(
-                icona: Icons.ios_share_rounded,
-                testo: 'CONDIVIDI IL CODICE',
-                principale: true,
-                onTap: () => _condividi(codice),
-              ),
+            children: [
+              const DisplayTitle('PORTA DENTRO\nI TUOI AMICI'),
               const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: _TastoCondividi(
-                      icona: Icons.chat_rounded,
-                      testo: 'WHATSAPP',
-                      onTap: () => _apri(
-                        Uri.parse(
-                          'https://wa.me/?text='
-                          '${Uri.encodeComponent(messaggioDiInvito(codice))}',
-                        ),
-                        codice,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: _TastoCondividi(
-                      icona: Icons.send_rounded,
-                      testo: 'TELEGRAM',
-                      onTap: () => _apri(
-                        Uri.parse(
-                          'https://t.me/share/url?url='
-                          '${Uri.encodeComponent(linkDiInvito(codice))}'
-                          '&text=${Uri.encodeComponent('Entra su CRASY con il mio codice $codice')}',
-                        ),
-                        codice,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: _TastoCondividi(
-                      icona: Icons.camera_alt_rounded,
-                      testo: 'INSTAGRAM',
-                      // Instagram non accetta un testo da un indirizzo: si passa
-                      // dal foglio del telefono, che sa aprirlo in un messaggio.
-                      onTap: () => _condividi(codice),
-                    ),
-                  ),
-                ],
+              const HighlightedText(
+                'Manda il tuo codice: chi si iscrive con quello entra fra i '
+                'tuoi inviti.',
+                highlight: 'il tuo codice',
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              _CodiceGrande(
+                codice: codice,
+                caricando: codice.isEmpty && (_chiedendo || stato.isLoading),
+                guasto: codice.isEmpty ? _guasto : null,
+                riprova: _chiediIlCodiceSeServe,
+                copia: codice.isEmpty ? null : () => _copia(codice),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              // **Un tasto solo.** C'erano anche WhatsApp, Telegram e Instagram:
+              // tolti il 30 novembre 2026, per scelta. Il foglio di condivisione
+              // del telefono li elenca gia' tutti.
+              if (codice.isNotEmpty)
+                _TastoCondividi(
+                  icona: Icons.ios_share_rounded,
+                  testo: 'CONDIVIDI IL CODICE',
+                  principale: true,
+                  onTap: () => _condividi(codice),
+                ),
+              const SizedBox(height: AppSpacing.xl),
+              _Numeri(invitati: inviti.invitati, validi: inviti.validi),
+              const SizedBox(height: AppSpacing.xl),
+              if (avanzamento != null)
+                _Promozione(
+                  avanzamento: avanzamento,
+                  promozione: promozione,
+                  stato: inviti,
+                  assegnati: ref.watch(bonusAssegnatiProvider).valueOrNull ?? 0,
+                ),
+              const SizedBox(height: AppSpacing.xl),
+              Text(
+                'Chi ti ha invitato lo sa solo CRASY: serve a contare gli '
+                'inviti, e non si vede sul profilo di nessuno.',
+                style: texts.bodySmall?.copyWith(color: palette.textFaint),
               ),
             ],
-            const SizedBox(height: AppSpacing.xl),
-            _Numeri(invitati: inviti.invitati, validi: inviti.validi),
-            const SizedBox(height: AppSpacing.xl),
-            if (avanzamento != null)
-              _Promozione(
-                avanzamento: avanzamento,
-                promozione: promozione,
-                stato: inviti,
-                assegnati: ref.watch(bonusAssegnatiProvider).valueOrNull ?? 0,
-              ),
-            const SizedBox(height: AppSpacing.xl),
-            Text(
-              'Chi ti ha invitato lo sa solo CRASY: serve a contare gli '
-              'inviti, e non si vede sul profilo di nessuno.',
-              style: texts.bodySmall?.copyWith(color: palette.textFaint),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// **I pesi del tema, tutti normali.** Lo stesso carattere di CRASY — non si
+/// cambia — con lo spessore dei testi correnti: i titoli del tema sono a 800, e
+/// in questa pagina si leggevano come grassetto ovunque.
+TextTheme _senzaGrassetto(TextTheme testi) {
+  TextStyle? normale(TextStyle? stile) =>
+      stile?.copyWith(fontWeight: FontWeight.w400);
+
+  return testi.copyWith(
+    displayLarge: normale(testi.displayLarge),
+    displayMedium: normale(testi.displayMedium),
+    displaySmall: normale(testi.displaySmall),
+    headlineLarge: normale(testi.headlineLarge),
+    headlineMedium: normale(testi.headlineMedium),
+    headlineSmall: normale(testi.headlineSmall),
+    titleLarge: normale(testi.titleLarge),
+    titleMedium: normale(testi.titleMedium),
+    titleSmall: normale(testi.titleSmall),
+    bodyLarge: normale(testi.bodyLarge),
+    bodyMedium: normale(testi.bodyMedium),
+    bodySmall: normale(testi.bodySmall),
+    labelLarge: normale(testi.labelLarge),
+    labelMedium: normale(testi.labelMedium),
+    labelSmall: normale(testi.labelSmall),
+  );
 }
 
 /// Il codice, grande e spaziato, con il tasto per copiarlo.
@@ -358,7 +340,6 @@ class _CodiceGrande extends StatelessWidget {
                 child: Text(
                   codice.isEmpty ? '······' : codice.split('').join(' '),
                   style: texts.displayMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
                     letterSpacing: 4,
                     color: palette.textPrimary,
                   ),
@@ -429,7 +410,6 @@ class _TastoCondividi extends StatelessWidget {
                   style: context.texts.labelSmall?.copyWith(
                     color: colore,
                     letterSpacing: 1.1,
-                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
@@ -458,10 +438,7 @@ class _Numeri extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '$quanti',
-            style: texts.displaySmall?.copyWith(fontWeight: FontWeight.w900),
-          ),
+          Text('$quanti', style: texts.displaySmall),
           Text(
             etichetta,
             style: texts.labelSmall?.copyWith(color: palette.textFaint),
@@ -567,7 +544,6 @@ class _Promozione extends StatelessWidget {
                       style: texts.labelSmall?.copyWith(
                         fontSize: 10,
                         letterSpacing: 1.1,
-                        fontWeight: FontWeight.w800,
                         color: accesa
                             ? palette.onAccent
                             : palette.textSecondary,
@@ -584,10 +560,7 @@ class _Promozione extends StatelessWidget {
             children: [
               Text(
                 cifra,
-                style: texts.displayMedium?.copyWith(
-                  color: palette.accent,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: texts.displayMedium?.copyWith(color: palette.accent),
               ),
               const SizedBox(width: AppSpacing.xs),
               Padding(
@@ -617,7 +590,6 @@ class _Promozione extends StatelessWidget {
             },
             style: texts.bodySmall?.copyWith(
               color: accesa ? palette.textPrimary : palette.textSecondary,
-              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -654,27 +626,21 @@ class _Promozione extends StatelessWidget {
                   ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            switch (avanzamento.fase) {
-              _ when bonus == null && !accesa =>
-                'Il bonus si può prendere solo mentre la promozione è attiva.',
-              FaseDellaPromozione.sbloccato when bonus != null =>
-                'Bonus accreditato: $cifra di credito promozionale, '
-                    'registrato nei tuoi movimenti. Non è ancora prelevabile.',
-              FaseDellaPromozione.sbloccato =>
-                'Hai fatto tutto: il bonus sta arrivando.',
-              FaseDellaPromozione.mancaLaMissione =>
-                'Gli amici ci sono. Manca solo la missione.',
-              FaseDellaPromozione.mancanoGliInviti =>
-                'La missione c’è. Mancano '
-                    '${avanzamento.richiesti - avanzamento.inviti} amici.',
-              _ => 'Due passi, in qualunque ordine.',
-            },
-            style: texts.bodySmall?.copyWith(
-              color: palette.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          Text(switch (avanzamento.fase) {
+            _ when bonus == null && !accesa =>
+              'Il bonus si può prendere solo mentre la promozione è attiva.',
+            FaseDellaPromozione.sbloccato when bonus != null =>
+              'Bonus accreditato: $cifra di credito promozionale, '
+                  'registrato nei tuoi movimenti. Non è ancora prelevabile.',
+            FaseDellaPromozione.sbloccato =>
+              'Hai fatto tutto: il bonus sta arrivando.',
+            FaseDellaPromozione.mancaLaMissione =>
+              'Gli amici ci sono. Manca solo la missione.',
+            FaseDellaPromozione.mancanoGliInviti =>
+              'La missione c’è. Mancano '
+                  '${avanzamento.richiesti - avanzamento.inviti} amici.',
+            _ => 'Due passi, in qualunque ordine.',
+          }, style: texts.bodySmall?.copyWith(color: palette.textPrimary)),
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
@@ -749,7 +715,7 @@ class _BarraDegliInviti extends StatelessWidget {
           children: [
             Text(
               '${avanzamento.inviti}/${avanzamento.richiesti}',
-              style: texts.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+              style: texts.titleMedium,
             ),
             const SizedBox(width: AppSpacing.xs),
             Text(
@@ -877,10 +843,16 @@ Future<void> _mostraLaFesta(
     barrierLabel: 'Chiudi',
     barrierColor: Colors.black54,
     transitionDuration: const Duration(milliseconds: 450),
-    pageBuilder: (contesto, _, _) => _Festa(
-      sbloccato: sbloccato,
-      bonusCents: bonusCents,
-      richiesti: richiesti,
+    // Anche la festa senza grassetto, come la pagina da cui si apre.
+    pageBuilder: (contesto, _, _) => Theme(
+      data: Theme.of(
+        contesto,
+      ).copyWith(textTheme: _senzaGrassetto(Theme.of(contesto).textTheme)),
+      child: _Festa(
+        sbloccato: sbloccato,
+        bonusCents: bonusCents,
+        richiesti: richiesti,
+      ),
     ),
     transitionBuilder: (contesto, animazione, _, figlio) {
       final curva = CurvedAnimation(
@@ -956,7 +928,6 @@ class _Festa extends StatelessWidget {
                               AppMoney.format(bonusCents),
                               style: texts.displaySmall?.copyWith(
                                 color: palette.onAccent,
-                                fontWeight: FontWeight.w900,
                               ),
                             ),
                           ),

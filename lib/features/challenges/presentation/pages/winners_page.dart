@@ -30,18 +30,11 @@ import 'package:go_router/go_router.dart';
 final trendViewProvider = StateProvider<TrendView>((ref) => TrendView.winners);
 
 /// Di quale periodo. **Si apre su SEMPRE**, che e' la classifica che questa
-/// scheda ha sempre mostrato: chi la conosce la ritrova com'era, e il giorno e
-/// la settimana sono a un tocco.
+/// scheda ha sempre mostrato: chi la conosce la ritrova com'era, e la
+/// settimana e' a un tocco.
 final periodoClassificaProvider = StateProvider<PeriodoDiClassifica>(
   (ref) => PeriodoDiClassifica.sempre,
 );
-
-/// Le classifiche delle missioni non esistono "da sempre": le gare si
-/// cancellano dopo due giorni, e solo il server le fotografa per la settimana.
-PeriodoDiClassifica periodoPer(TrendView view, PeriodoDiClassifica scelto) =>
-    view == TrendView.missioni && scelto == PeriodoDiClassifica.sempre
-    ? PeriodoDiClassifica.settimana
-    : scelto;
 
 /// Le righe di persone di una classifica, per vista e periodo.
 List<LeaderRow> righeDelPeriodo(
@@ -50,9 +43,7 @@ List<LeaderRow> righeDelPeriodo(
 ) {
   final righe = switch (view) {
     TrendView.winners => classifiche.vincitori,
-    TrendView.vittorie => classifiche.vittorie,
     TrendView.launchers => classifiche.creator,
-    TrendView.missioni => const <RigaDiClassifica>[],
   };
 
   return [
@@ -120,7 +111,7 @@ class WinnersPage extends ConsumerWidget {
     // dimenticavano tutto cio' che aveva piu' di due giorni. Adesso i totali
     // stanno sui profili e si leggono venti documenti in tutto.
     final view = ref.watch(trendViewProvider);
-    final periodo = periodoPer(view, ref.watch(periodoClassificaProvider));
+    final periodo = ref.watch(periodoClassificaProvider);
     final diSempre = periodo == PeriodoDiClassifica.sempre;
     final cercati = ref.watch(_accountVetrinaProvider);
     final trovati = cercati.valueOrNull ?? const <String, String>{};
@@ -144,8 +135,7 @@ class WinnersPage extends ConsumerWidget {
     final classifica = diSempre
         ? switch (view) {
             TrendView.winners => ref.watch(topWinnersProvider),
-            TrendView.vittorie => ref.watch(topByWinsProvider),
-            _ => ref.watch(topStakersProvider),
+            TrendView.launchers => ref.watch(topStakersProvider),
           }
         : null;
     final caricando = diSempre
@@ -157,7 +147,6 @@ class WinnersPage extends ConsumerWidget {
         : delPeriodo!.hasError && !delPeriodo.hasValue;
     final periodiche = delPeriodo?.valueOrNull ?? ClassificheDelPeriodo.vuote;
     final quando = switch (periodo) {
-      PeriodoDiClassifica.oggi => 'oggi',
       PeriodoDiClassifica.settimana => 'questa settimana',
       PeriodoDiClassifica.sempre => 'adesso',
     };
@@ -186,20 +175,15 @@ class WinnersPage extends ConsumerWidget {
                       switch (view) {
                         TrendView.winners =>
                           'Chi si è preso più soldi, $quando.',
-                        TrendView.vittorie => 'Chi ha vinto di più, $quando.',
                         TrendView.launchers =>
                           diSempre
                               ? 'Chi ne ha messi di più in palio.'
                               : 'Chi ha fatto giocare di più, $quando.',
-                        TrendView.missioni =>
-                          'Le missioni di cui si parla, $quando.',
                       },
                       highlight: switch (view) {
                         TrendView.winners => 'più soldi',
-                        TrendView.vittorie => 'vinto di più',
                         TrendView.launchers =>
                           diSempre ? 'in palio' : 'fatto giocare',
-                        TrendView.missioni => 'di cui si parla',
                       },
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -223,58 +207,44 @@ class WinnersPage extends ConsumerWidget {
                     // scrive il server quando il premio entra, e sopravvive
                     // alla fine della gara, alla sua cancellazione e al
                     // prelievo.
-                    if (view == TrendView.missioni)
-                      _ClassificaMissioni(
-                        classifiche: periodiche,
-                        caricando: caricando,
-                        guasto: guasto,
-                      )
-                    else
-                      _Classifica(
-                        righe: !diSempre
-                            ? righeDelPeriodo(view, periodiche)
-                            : switch (view) {
-                                TrendView.winners => conVetrina(
-                                  ref.watch(topWinnersProvider).valueOrNull ??
-                                      const <LeaderRow>[],
-                                  vincitoriVetrina,
-                                  trovati,
-                                  accesa: vetrina,
-                                ),
-                                TrendView.vittorie =>
-                                  ref.watch(topByWinsProvider).valueOrNull ??
-                                      const <LeaderRow>[],
-                                _ => conVetrina(
-                                  ref.watch(topStakersProvider).valueOrNull ??
-                                      const <LeaderRow>[],
-                                  chiFaGiocareVetrina,
-                                  trovati,
-                                  accesa: vetrina,
-                                ),
-                              },
-                        vittorie: view == TrendView.vittorie,
-                        vuota: switch (view) {
-                          TrendView.winners =>
-                            diSempre
-                                ? 'Quando qualcuno vince una gara con dei '
-                                      'soldi in palio, il podio si riempie da '
-                                      'solo.'
-                                : 'Nessun premio consegnato $quando, per ora. '
-                                      'Il podio si riempie appena si chiude una '
-                                      'gara.',
-                          TrendView.vittorie =>
-                            'Quando qualcuno vince una gara contro almeno '
-                                'un\'altra persona, lo trovi qui.',
-                          _ =>
-                            diSempre
-                                ? 'Quando qualcuno lancia una gara mettendoci '
-                                      'dei soldi, lo trovi qui.'
-                                : 'Nessuna gara a pagamento lanciata $quando, '
-                                      'per ora.',
-                        },
-                        caricando: caricando,
-                        guasto: guasto,
-                      ),
+                    _Classifica(
+                      righe: !diSempre
+                          ? righeDelPeriodo(view, periodiche)
+                          : switch (view) {
+                              TrendView.winners => conVetrina(
+                                ref.watch(topWinnersProvider).valueOrNull ??
+                                    const <LeaderRow>[],
+                                vincitoriVetrina,
+                                trovati,
+                                accesa: vetrina,
+                              ),
+                              TrendView.launchers => conVetrina(
+                                ref.watch(topStakersProvider).valueOrNull ??
+                                    const <LeaderRow>[],
+                                chiFaGiocareVetrina,
+                                trovati,
+                                accesa: vetrina,
+                              ),
+                            },
+                      vuota: switch (view) {
+                        TrendView.winners =>
+                          diSempre
+                              ? 'Quando qualcuno vince una gara con dei '
+                                    'soldi in palio, il podio si riempie da '
+                                    'solo.'
+                              : 'Nessun premio consegnato $quando, per ora. '
+                                    'Il podio si riempie appena si chiude una '
+                                    'gara.',
+                        TrendView.launchers =>
+                          diSempre
+                              ? 'Quando qualcuno lancia una gara mettendoci '
+                                    'dei soldi, lo trovi qui.'
+                              : 'Nessuna gara a pagamento lanciata $quando, '
+                                    'per ora.',
+                      },
+                      caricando: caricando,
+                      guasto: guasto,
+                    ),
                   ],
                 ),
               ),
@@ -295,21 +265,16 @@ class WinnersPage extends ConsumerWidget {
 /// andare a cercare. Qui restano le classifiche, ed e' l'unico posto dell'app
 /// che dice **chi conta adesso**.
 ///
-/// Dal 29 novembre 2026 sono quattro, e ognuna si guarda per oggi, per la
-/// settimana o da sempre: le classifiche del periodo le calcola il server
-/// (`functions/classifiche.js`), quelle di sempre stanno sui profili.
+/// Ognuna si guarda per la settimana o da sempre: quelle della settimana le
+/// calcola il server (`functions/classifiche.js`), quelle di sempre stanno sui
+/// profili. Dal 30 novembre 2026 **sono due**: "piu' vittorie", "missioni" e il
+/// periodo "oggi" sono stati tolti, per scelta di chi tiene CRASY.
 enum TrendView {
   /// Chi ha portato a casa piu' soldi.
   winners('VINCITORI'),
 
-  /// Chi ha vinto piu' gare.
-  vittorie('PIÙ VITTORIE'),
-
   /// Chi ne ha messi di piu' in palio: i creator.
-  launchers('CHI FA GIOCARE'),
-
-  /// Le missioni piu' partecipate e piu' popolari.
-  missioni('MISSIONI');
+  launchers('CHI FA GIOCARE');
 
   const TrendView(this.label);
 
@@ -381,12 +346,9 @@ class _Metallo {
 /// un grafico a barre. Quello che lo tiene insieme e' la base che ci passa
 /// sotto tutta intera — la stessa cosa che, su un podio vero, si sale.
 class _Podio extends StatelessWidget {
-  const _Podio({required this.righe, this.vittorie = false});
+  const _Podio({required this.righe});
 
   final List<LeaderRow> righe;
-
-  /// Se la cifra da mostrare sono le vittorie invece dei soldi.
-  final bool vittorie;
 
   /// Quanto e' alto ogni gradino. Le proporzioni sono quelle di un podio vero:
   /// il primo ha quasi il doppio del terzo.
@@ -410,7 +372,6 @@ class _Podio extends StatelessWidget {
                   riga: righe[posto],
                   posto: posto + 1,
                   altezza: _altezze[posto + 1]!,
-                  vittorie: vittorie,
                 ),
               ),
           ],
@@ -455,13 +416,11 @@ class _Gradino extends StatelessWidget {
     required this.riga,
     required this.posto,
     required this.altezza,
-    this.vittorie = false,
   });
 
   final LeaderRow riga;
   final int posto;
   final double altezza;
-  final bool vittorie;
 
   /// Quanto e' spesso il piano di sopra del blocco. E' la faccia che si vede
   /// guardando da appena sopra, ed e' tutto il tre‑di.
@@ -504,9 +463,7 @@ class _Gradino extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              vittorie
-                  ? (riga.count == 1 ? '1 vittoria' : '${riga.count} vittorie')
-                  : AppMoney.format(riga.cents),
+              AppMoney.format(riga.cents),
               style: (grande ? texts.titleMedium : texts.labelMedium)?.copyWith(
                 color: palette.accent,
               ),
@@ -646,15 +603,10 @@ class _Gradino extends StatelessWidget {
 /// leggere cinquanta nomi cercando il proprio. E' l'unica riga con un velo di
 /// colore addosso: si trova prima di aver letto niente.
 class _RigaClassifica extends ConsumerWidget {
-  const _RigaClassifica({
-    required this.riga,
-    required this.posto,
-    this.vittorie = false,
-  });
+  const _RigaClassifica({required this.riga, required this.posto});
 
   final LeaderRow riga;
   final int posto;
-  final bool vittorie;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -729,13 +681,7 @@ class _RigaClassifica extends ConsumerWidget {
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    vittorie
-                        ? (riga.cents > 0
-                              ? '${AppMoney.format(riga.cents)} vinti'
-                              : 'senza premio')
-                        : riga.count == 1
-                        ? '1 gara'
-                        : '${riga.count} gare',
+                    riga.count == 1 ? '1 gara' : '${riga.count} gare',
                     style: texts.labelSmall?.copyWith(color: palette.textFaint),
                   ),
                 ],
@@ -745,7 +691,7 @@ class _RigaClassifica extends ConsumerWidget {
             // La cifra e' la cosa che fa la classifica: rossa anche lei, ed e'
             // in fondo perche' e' li' che l'occhio arriva dopo il nome.
             Text(
-              vittorie ? '${riga.count}' : AppMoney.format(riga.cents),
+              AppMoney.format(riga.cents),
               style: texts.titleSmall?.copyWith(color: palette.accent),
             ),
           ],
@@ -762,11 +708,7 @@ class _Classifica extends StatelessWidget {
     required this.vuota,
     this.caricando = false,
     this.guasto = false,
-    this.vittorie = false,
   });
-
-  /// Se si contano le vittorie invece dei soldi.
-  final bool vittorie;
 
   /// Fin dove arriva l'elenco sotto il podio.
   ///
@@ -822,7 +764,7 @@ class _Classifica extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Podio(righe: righe, vittorie: vittorie),
+        _Podio(righe: righe),
         if (righe.length > 3) ...[
           const SizedBox(height: AppSpacing.xl),
           // **Una parola sopra l'elenco.** Senza, le tessere sembrano
@@ -837,7 +779,7 @@ class _Classifica extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           for (var i = 3; i < righe.length && i < _quanti; i++)
-            _RigaClassifica(riga: righe[i], posto: i + 1, vittorie: vittorie),
+            _RigaClassifica(riga: righe[i], posto: i + 1),
         ],
       ],
     );
@@ -899,12 +841,10 @@ class _Switch extends ConsumerWidget {
   }
 }
 
-/// **OGGI · SETTIMANA · SEMPRE**, sotto le quattro classifiche.
+/// **SETTIMANA · SEMPRE**, sotto le classifiche.
 ///
-/// Piu' piccole e in pastiglia: sono una seconda scelta, che vale per
-/// qualunque delle quattro. Per le missioni SEMPRE non c'e': le gare si
-/// cancellano dopo due giorni, e la settimana e' il periodo piu' lungo che il
-/// server fotografa.
+/// Piu' piccole e in pastiglia: sono una seconda scelta, che vale per tutte e
+/// due le classifiche.
 class _SceltaDelPeriodo extends ConsumerWidget {
   const _SceltaDelPeriodo({required this.view, required this.scelto});
 
@@ -914,11 +854,7 @@ class _SceltaDelPeriodo extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
-    final periodi = [
-      for (final periodo in PeriodoDiClassifica.values)
-        if (view != TrendView.missioni || periodo != PeriodoDiClassifica.sempre)
-          periodo,
-    ];
+    const periodi = PeriodoDiClassifica.values;
 
     return Wrap(
       spacing: AppSpacing.xs,
@@ -956,179 +892,6 @@ class _SceltaDelPeriodo extends ConsumerWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// **Le missioni del periodo**: le piu' partecipate e le piu' popolari, una
-/// sotto l'altra. Un tocco apre la gara, se c'e' ancora.
-class _ClassificaMissioni extends StatelessWidget {
-  const _ClassificaMissioni({
-    required this.classifiche,
-    required this.caricando,
-    required this.guasto,
-  });
-
-  final ClassificheDelPeriodo classifiche;
-  final bool caricando;
-  final bool guasto;
-
-  @override
-  Widget build(BuildContext context) {
-    if (caricando) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-        child: Center(child: FiammaCheGira()),
-      );
-    }
-
-    if (classifiche.partecipate.isEmpty && classifiche.popolari.isEmpty) {
-      return guasto
-          ? Text(
-              'Non riusciamo a leggere la classifica. Riprova fra poco.',
-              style: context.texts.bodyMedium?.copyWith(
-                color: context.palette.textSecondary,
-              ),
-            )
-          : const EmptyState(
-              title: 'Ancora niente',
-              message:
-                  'Appena qualcuno partecipa a una gara pubblica, le '
-                  'missioni del periodo compaiono qui.',
-            );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (classifiche.partecipate.isNotEmpty) ...[
-          _TitoloMissioni('PIÙ PARTECIPATE'),
-          for (final (i, missione) in classifiche.partecipate.take(5).indexed)
-            _RigaMissione(missione: missione, posto: i + 1, fiamme: false),
-          const SizedBox(height: AppSpacing.xl),
-        ],
-        if (classifiche.popolari.isNotEmpty) ...[
-          _TitoloMissioni('PIÙ POPOLARI'),
-          for (final (i, missione) in classifiche.popolari.take(5).indexed)
-            _RigaMissione(missione: missione, posto: i + 1, fiamme: true),
-        ],
-      ],
-    );
-  }
-}
-
-class _TitoloMissioni extends StatelessWidget {
-  const _TitoloMissioni(this.testo);
-
-  final String testo;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Text(
-        testo,
-        style: context.texts.labelSmall?.copyWith(
-          color: context.palette.textFaint,
-          letterSpacing: 1.2,
-        ),
-      ),
-    );
-  }
-}
-
-class _RigaMissione extends StatelessWidget {
-  const _RigaMissione({
-    required this.missione,
-    required this.posto,
-    required this.fiamme,
-  });
-
-  final MissioneInClassifica missione;
-  final int posto;
-
-  /// Se la cifra a destra sono le fiamme invece dei partecipanti.
-  final bool fiamme;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final texts = context.texts;
-    final sotto = [
-      if (missione.autore.isNotEmpty) 'di @${missione.autore}',
-      if (missione.vincitore.isNotEmpty) 'vinta da @${missione.vincitore}',
-      if (missione.premio > 0) AppMoney.format(missione.premio) else 'gratis',
-    ].join(' · ');
-
-    return GestureDetector(
-      onTap: missione.challengeId.isEmpty
-          ? null
-          : () =>
-                context.push(AppRoutes.challengeDetailOf(missione.challengeId)),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: palette.line)),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 30,
-              child: Text(
-                '$posto',
-                textAlign: TextAlign.center,
-                style: texts.labelMedium?.copyWith(color: palette.accent),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    missione.titolo,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: texts.labelMedium?.copyWith(
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    sotto,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: texts.labelSmall?.copyWith(color: palette.textFaint),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  fiamme
-                      ? Icons.local_fire_department_rounded
-                      : Icons.people_alt_rounded,
-                  size: 16,
-                  color: palette.accent,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '${fiamme ? missione.fiamme : missione.partecipanti}',
-                  style: texts.titleSmall?.copyWith(color: palette.accent),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
