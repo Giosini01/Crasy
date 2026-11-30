@@ -44,6 +44,26 @@ const admin = require('firebase-admin');
 
 const db = admin.firestore();
 
+/**
+ * **Il portafoglio di una persona, in un documento che legge solo lei.**
+ *
+ * Saldo, custodia, soldi in viaggio, conto Stripe: prima stavano dentro
+ * `users/{uid}`, cioe' nel profilo — che e' fatto per essere letto, e lo legge
+ * chiunque abbia un account. L'app non li mostrava a nessun altro, ma bastava
+ * leggere il documento per sapere quanto aveva in tasca chiunque. Le regole di
+ * Firestore filtrano i documenti, non i campi: l'unico modo di tenerli per se'
+ * era spostarli in un documento a parte.
+ *
+ * I campi sono gli stessi di prima, con gli stessi nomi: `walletCents`,
+ * `stripeCents`, `spostandoCents`, `spostamentoId`, `withdrawingCents`,
+ * `stripeAccountId`, `payoutReady`. Restano nel profilo, perche' sono pubblici
+ * per scelta, i totali di sempre (`totalWonCents`, `totalStakedCents`).
+ * Vedi `tool/sposta_i_portafogli.js` per chi li aveva gia'.
+ */
+function portafoglioDi(userId) {
+  return db.collection('portafogli').doc(userId);
+}
+
 // I due segreti stanno in Secret Manager e non nel codice, e non finiscono nel
 // repository nemmeno per sbaglio:
 //
@@ -1077,18 +1097,18 @@ async function onAccountUpdated(account) {
   const ready = Boolean(
     account.capabilities && account.capabilities.transfers === 'active'
   );
-  const users = await db
-    .collection('users')
+  const conti = await db
+    .collection('portafogli')
     .where('stripeAccountId', '==', account.id)
     .limit(1)
     .get();
 
-  if (users.empty) {
+  if (conti.empty) {
     return;
   }
 
-  const userId = users.docs[0].id;
-  await users.docs[0].ref.update({ payoutReady: ready });
+  const userId = conti.docs[0].id;
+  await conti.docs[0].ref.set({ payoutReady: ready }, { merge: true });
 
   if (!ready) {
     return;
@@ -1163,7 +1183,7 @@ async function statoDelConto(stripe, userRef, accountId) {
     }
   }
 
-  await userRef.set({ payoutReady: pronto }, { merge: true });
+  await portafoglioDi(userRef.id).set({ payoutReady: pronto }, { merge: true });
 
   // **Dove arrivano i soldi**, gia' dentro la risposta di Stripe: vedi
   // `banca.js`. Un di piu', mai un motivo per fermare qualcosa.
@@ -1286,8 +1306,11 @@ function eUnNoDefinitivo(errore) {
  * Non lancia: torna quanto ha spostato, anche zero.
  */
 async function spostaSuStripe(userId, { importo = null, sorgente = null } = {}) {
+  // Il saldo sta nel portafoglio; la storia degli spostamenti resta sotto il
+  // profilo, dove `prendiLeSpese` la va a cercare.
   const userRef = db.collection('users').doc(userId);
-  const utente = await userRef.get();
+  const contoRef = portafoglioDi(userId);
+  const utente = await contoRef.get();
   const accountId = utente.get('stripeAccountId');
 
   if (!accountId || utente.get('payoutReady') !== true) {
@@ -1307,7 +1330,7 @@ async function spostaSuStripe(userId, { importo = null, sorgente = null } = {}) 
   const spostamentoRef = userRef.collection('spostamenti').doc();
 
   const quanto = await db.runTransaction(async (transaction) => {
-    const fresco = await transaction.get(userRef);
+    const fresco = await transaction.get(contoRef);
 
     if ((fresco.get('spostandoCents') || 0) > 0) {
       return 0;
@@ -1320,7 +1343,7 @@ async function spostaSuStripe(userId, { importo = null, sorgente = null } = {}) 
       return 0;
     }
 
-    transaction.update(userRef, {
+    transaction.update(contoRef, {
       walletCents: admin.firestore.FieldValue.increment(-q),
       spostandoCents: q,
       spostamentoId: spostamentoRef.id,
@@ -1393,14 +1416,16 @@ async function eseguiLoSpostamento(stripe, userRef, accountId, spostamentoRef, {
 }
 
 async function chiudiLoSpostamento(userRef, spostamentoRef, amountCents, transferId) {
+  const contoRef = portafoglioDi(userRef.id);
+
   await db.runTransaction(async (transaction) => {
-    const fresco = await transaction.get(userRef);
+    const fresco = await transaction.get(contoRef);
 
     if (fresco.get('spostamentoId') !== spostamentoRef.id) {
       return;
     }
 
-    transaction.update(userRef, {
+    transaction.update(contoRef, {
       spostandoCents: 0,
       spostamentoId: admin.firestore.FieldValue.delete(),
       stripeCents: admin.firestore.FieldValue.increment(amountCents),
@@ -1414,14 +1439,16 @@ async function chiudiLoSpostamento(userRef, spostamentoRef, amountCents, transfe
 }
 
 async function annullaLoSpostamento(userRef, spostamentoRef, amountCents, errore) {
+  const contoRef = portafoglioDi(userRef.id);
+
   await db.runTransaction(async (transaction) => {
-    const fresco = await transaction.get(userRef);
+    const fresco = await transaction.get(contoRef);
 
     if (fresco.get('spostamentoId') !== spostamentoRef.id) {
       return;
     }
 
-    transaction.update(userRef, {
+    transaction.update(contoRef, {
       walletCents: admin.firestore.FieldValue.increment(amountCents),
       spostandoCents: 0,
       spostamentoId: admin.firestore.FieldValue.delete(),
@@ -1452,7 +1479,7 @@ async function annullaLoSpostamento(userRef, spostamentoRef, amountCents, errore
  * Torna `true` se lo spostamento e' chiuso (fatto o annullato).
  */
 async function chiudiLoSpostamentoAppeso(stripe, userRef, accountId) {
-  const utente = await userRef.get();
+  const utente = await portafoglioDi(userRef.id).get();
   const id = utente.get('spostamentoId');
 
   if (!id) {
@@ -1484,7 +1511,7 @@ async function chiudiLoSpostamentoAppeso(stripe, userRef, accountId) {
       amountCents,
       sorgente: spostamento.get('sorgente') || null,
     });
-    const dopo = await userRef.get();
+    const dopo = await portafoglioDi(userRef.id).get();
 
     return fatti > 0 || !dopo.get('spostamentoId');
   }
@@ -1520,8 +1547,8 @@ exports.spostaLeCustodie = onSchedule(
   },
   async () => {
     const [conCustodia, inViaggio] = await Promise.all([
-      db.collection('users').where('walletCents', '>', 0).limit(200).get(),
-      db.collection('users').where('spostandoCents', '>', 0).limit(50).get(),
+      db.collection('portafogli').where('walletCents', '>', 0).limit(200).get(),
+      db.collection('portafogli').where('spostandoCents', '>', 0).limit(50).get(),
     ]);
 
     const chi = new Set(
@@ -1562,7 +1589,7 @@ exports.statoConto = onCall(
     }
 
     const userRef = db.collection('users').doc(userId);
-    const utente = await userRef.get();
+    const utente = await portafoglioDi(userId).get();
     const accountId = utente.get('stripeAccountId');
 
     if (!accountId) {
@@ -1610,7 +1637,7 @@ exports.statoConto = onCall(
     const spendibile = letto
       ? {
           spendibileCents: Math.max(
-            (await userRef.get()).get('walletCents') || 0,
+            (await portafoglioDi(userId).get()).get('walletCents') || 0,
             saldo.disponibile
           ),
           inArrivoEntro:
@@ -1648,7 +1675,7 @@ exports.linkContoStripe = onCall(
       throw new HttpsError('unauthenticated', 'Serve un account.');
     }
 
-    const utente = await db.collection('users').doc(userId).get();
+    const utente = await portafoglioDi(userId).get();
     const accountId = utente.get('stripeAccountId');
 
     if (!accountId) {
@@ -1710,7 +1737,7 @@ exports.createPayoutOnboarding = onCall(
 
     const stripe = stripePayoutClient();
     const userRef = db.collection('users').doc(userId);
-    const user = await userRef.get();
+    const user = await portafoglioDi(userId).get();
 
     // **I dati li ha gia' messi l'app, e qui si controlla che ci siano.**
     //
@@ -1828,7 +1855,7 @@ exports.createPayoutOnboarding = onCall(
         });
 
       accountId = account.id;
-      await userRef.set({ stripeAccountId: accountId }, { merge: true });
+      await portafoglioDi(userId).set({ stripeAccountId: accountId }, { merge: true });
     }
 
     const dalTelefono = Boolean(request.data && request.data.telefono === true);
@@ -1916,10 +1943,18 @@ async function payWinner(challengeId) {
     const userRef = db.collection('users').doc(winnerUserId);
     const movementRef = userRef.collection('wallet').doc(`premio_${challengeId}`);
 
+    // Il premio nel portafoglio, che legge solo lui; i totali di sempre nel
+    // profilo, che sono pubblici. Nella stessa transazione: o tutti e due, o
+    // nessuno.
+    transaction.set(
+      portafoglioDi(winnerUserId),
+      { walletCents: admin.firestore.FieldValue.increment(amount) },
+      { merge: true }
+    );
+
     transaction.set(
       userRef,
       {
-        walletCents: admin.firestore.FieldValue.increment(amount),
         // **Quanto ha vinto in tutto, da sempre. Non scende mai.**
         //
         // Il saldo dice quanto ha **adesso**, e cala quando preleva o quando
@@ -2165,7 +2200,8 @@ exports.withdrawWallet = onCall(
 
     const stripe = stripePayoutClient();
     const userRef = db.collection('users').doc(userId);
-    const user = await userRef.get();
+    const contoRef = portafoglioDi(userId);
+    const user = await contoRef.get();
     const accountId = user.get('stripeAccountId');
 
     if (!accountId) {
@@ -2222,11 +2258,15 @@ exports.withdrawWallet = onCall(
       suStripe = saldo.disponibile;
 
       await db.runTransaction(async (transaction) => {
-        const fresco = await transaction.get(userRef);
+        const fresco = await transaction.get(contoRef);
 
-        transaction.update(userRef, {
-          stripeCents: Math.max(0, (fresco.get('stripeCents') || 0) - suStripe),
-        });
+        transaction.set(
+          contoRef,
+          {
+            stripeCents: Math.max(0, (fresco.get('stripeCents') || 0) - suStripe),
+          },
+          { merge: true }
+        );
         transaction.set(movementRef, {
           kind: 'withdrawal',
           amountCents: -suStripe,
@@ -2399,12 +2439,10 @@ async function refundChallenge(
     dove = 'portafoglio';
 
     if (haPagato) {
-      await db
-        .collection('users')
-        .doc(haPagato)
-        .update({
-          walletCents: admin.firestore.FieldValue.increment(premio),
-        });
+      await portafoglioDi(haPagato).set(
+        { walletCents: admin.firestore.FieldValue.increment(premio) },
+        { merge: true }
+      );
 
       await db
         .collection('users')
@@ -2726,6 +2764,7 @@ exports.payChallengeFromWallet = onCall(
   }
 
   const userRef = db.collection('users').doc(userId);
+  const contoRef = portafoglioDi(userId);
   const challengeRef = db.collection('challenges').doc(challengeId);
   const movimentoRef = userRef.collection('wallet').doc();
 
@@ -2734,7 +2773,7 @@ exports.payChallengeFromWallet = onCall(
   const esito = await db.runTransaction(async (transaction) => {
     const [gara, utente, proposta] = await Promise.all([
       transaction.get(challengeRef),
-      transaction.get(userRef),
+      transaction.get(contoRef),
       transaction.get(propostaRef),
     ]);
 
@@ -2781,25 +2820,22 @@ exports.payChallengeFromWallet = onCall(
       startsAt && endsAt ? endsAt.toMillis() - startsAt.toMillis() : 0;
     const durata = durataMs >= 60 * 1000 ? durataMs : 60 * 60 * 1000;
 
-    transaction.update(userRef, {
+    transaction.update(contoRef, {
       walletCents: admin.firestore.FieldValue.increment(-premio),
-      // Lo stesso conteggio del webhook di Stripe: il premio e' incassato,
-      // anche se i soldi non sono entrati da fuori ma erano gia' dentro.
-      //
-      // **In una scrittura sola con il saldo**, non in due sullo stesso
-      // documento: due mutazioni sulla stessa riga dentro una transazione
-      // funzionano, ma chi legge questo codice fra sei mesi deve poter vedere
-      // in un colpo tutto quello che succede a questo utente.
-      //
-      // In anonimo la classifica non si muove: vedi il webhook di Stripe. E in
-      // revisione nemmeno: conta quando la missione esce davvero.
-      ...(gara.get('anonimo') === true || inRevisione
-        ? {}
-        : {
-            totalStakedCents: admin.firestore.FieldValue.increment(premio),
-            totalStakedCount: admin.firestore.FieldValue.increment(1),
-          }),
     });
+
+    // Lo stesso conteggio del webhook di Stripe: il premio e' incassato, anche
+    // se i soldi non sono entrati da fuori ma erano gia' dentro. Sta nel
+    // profilo perche' e' pubblico, a differenza del saldo qui sopra.
+    //
+    // In anonimo la classifica non si muove: vedi il webhook di Stripe. E in
+    // revisione nemmeno: conta quando la missione esce davvero.
+    if (gara.get('anonimo') !== true && !inRevisione) {
+      transaction.update(userRef, {
+        totalStakedCents: admin.firestore.FieldValue.increment(premio),
+        totalStakedCount: admin.firestore.FieldValue.increment(1),
+      });
+    }
 
     transaction.update(
       challengeRef,
@@ -2899,8 +2935,9 @@ exports.payChallengeFromWallet = onCall(
  */
 async function pagaDalContoStripe(userId, challengeId) {
   const userRef = db.collection('users').doc(userId);
+  const contoRef = portafoglioDi(userId);
   const challengeRef = db.collection('challenges').doc(challengeId);
-  const [utente, gara] = await Promise.all([userRef.get(), challengeRef.get()]);
+  const [utente, gara] = await Promise.all([contoRef.get(), challengeRef.get()]);
   const premio = gara.get('prizeCents') || 0;
   const custodia = utente.get('walletCents') || 0;
   const accountId = utente.get('stripeAccountId');
@@ -2997,7 +3034,7 @@ async function pagaDalContoStripe(userId, challengeId) {
     esito = await db.runTransaction(async (transaction) => {
       const [fresca, fresco, proposta] = await Promise.all([
         transaction.get(challengeRef),
-        transaction.get(userRef),
+        transaction.get(contoRef),
         transaction.get(db.collection('missioniProposte').doc(challengeId)),
       ]);
 
@@ -3023,15 +3060,18 @@ async function pagaDalContoStripe(userId, challengeId) {
         startsAt && endsAt ? endsAt.toMillis() - startsAt.toMillis() : 0;
       const durata = durataMs >= 60 * 1000 ? durataMs : 60 * 60 * 1000;
 
-      transaction.update(userRef, {
-        stripeCents: Math.max(0, (fresco.get('stripeCents') || 0) - premio),
-        ...(fresca.get('anonimo') === true || inRevisione
-          ? {}
-          : {
-              totalStakedCents: admin.firestore.FieldValue.increment(premio),
-              totalStakedCount: admin.firestore.FieldValue.increment(1),
-            }),
-      });
+      transaction.set(
+        contoRef,
+        { stripeCents: Math.max(0, (fresco.get('stripeCents') || 0) - premio) },
+        { merge: true }
+      );
+
+      if (fresca.get('anonimo') !== true && !inRevisione) {
+        transaction.update(userRef, {
+          totalStakedCents: admin.firestore.FieldValue.increment(premio),
+          totalStakedCount: admin.firestore.FieldValue.increment(1),
+        });
+      }
 
       transaction.update(
         challengeRef,
@@ -3148,9 +3188,14 @@ async function mettiInFilaIlBonifico(userId) {
   }
 
   const richiestaRef = db.collection('payoutRequests').doc();
+  const contoRef = portafoglioDi(userId);
 
   const quanto = await db.runTransaction(async (transaction) => {
-    const fresco = await transaction.get(userRef);
+    // Il saldo dal portafoglio, il nome dal profilo.
+    const [fresco, profilo] = await Promise.all([
+      transaction.get(contoRef),
+      transaction.get(userRef),
+    ]);
     const saldo = fresco.get('walletCents') || 0;
 
     if (saldo < MIN_WITHDRAWAL_CENTS) {
@@ -3164,14 +3209,14 @@ async function mettiInFilaIlBonifico(userId) {
       return -1;
     }
 
-    transaction.update(userRef, {
+    transaction.update(contoRef, {
       walletCents: 0,
       withdrawingCents: saldo,
     });
 
     transaction.set(richiestaRef, {
       userId,
-      username: fresco.get('username') || '',
+      username: profilo.get('username') || '',
       amountCents: saldo,
       status: 'pending',
       // **I dati si copiano qui dentro, non si leggono al momento del
@@ -3300,16 +3345,21 @@ exports.adminMarkPayoutPaid = onCall(async (request) => {
     }
 
     const userRef = db.collection('users').doc(richiesta.get('userId'));
+    const contoRef = portafoglioDi(richiesta.get('userId'));
     const quanto = richiesta.get('amountCents') || 0;
 
     if (rimborsa) {
       // **Il bonifico non si e' potuto fare: i soldi tornano disponibili.**
       // Non spariscono e non restano appesi: chi li ha vinti li rivede nel
       // portafoglio e puo' richiederli, magari con un IBAN corretto.
-      transaction.update(userRef, {
-        walletCents: admin.firestore.FieldValue.increment(quanto),
-        withdrawingCents: 0,
-      });
+      transaction.set(
+        contoRef,
+        {
+          walletCents: admin.firestore.FieldValue.increment(quanto),
+          withdrawingCents: 0,
+        },
+        { merge: true }
+      );
 
       transaction.update(richiestaRef, {
         status: 'failed',
@@ -3320,7 +3370,7 @@ exports.adminMarkPayoutPaid = onCall(async (request) => {
       return;
     }
 
-    transaction.update(userRef, { withdrawingCents: 0 });
+    transaction.set(contoRef, { withdrawingCents: 0 }, { merge: true });
 
     transaction.set(userRef.collection('wallet').doc(), {
       kind: 'withdrawal',

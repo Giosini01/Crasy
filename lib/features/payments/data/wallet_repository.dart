@@ -6,7 +6,7 @@ import 'package:crasy/features/payments/domain/entities/wallet.dart';
 
 /// Il portafoglio su Firestore.
 ///
-///     users/{userId}.walletCents        il saldo
+///     portafogli/{userId}.walletCents   il saldo (lo legge solo lui)
 ///     users/{userId}/wallet/{id}        da dove viene, riga per riga
 ///
 /// **Da qui si legge e basta.** Il saldo lo muove solo il server: lo accredita
@@ -27,6 +27,15 @@ class WalletRepository {
   DocumentReference<Map<String, dynamic>> _user(String userId) =>
       _firestore.collection('users').doc(userId);
 
+  /// **Il portafoglio: un documento che legge solo il proprietario.**
+  ///
+  /// Saldo e conto Stripe stavano nel profilo, che legge chiunque abbia un
+  /// account: l'app non li mostrava agli altri, ma il database si'. Vedi
+  /// `portafoglioDi` in `functions/payments.js`. Finche' una persona non ha mai
+  /// avuto soldi il documento non c'e', e vale come tutto a zero.
+  DocumentReference<Map<String, dynamic>> _portafoglio(String userId) =>
+      _firestore.collection('portafogli').doc(userId);
+
   /// **I soldi di una persona, ovunque stiano.**
   ///
   /// Da quando i premi vanno sul conto Stripe di chi vince, il saldo vive in
@@ -37,7 +46,7 @@ class WalletRepository {
   Stream<({int totale, int suStripe, int inViaggio})> watchSaldo(
     String userId,
   ) {
-    return _user(userId).snapshots().map((snapshot) {
+    return _portafoglio(userId).snapshots().map((snapshot) {
       final dati = snapshot.data();
       int cifra(String campo) => (dati?[campo] as num?)?.toInt() ?? 0;
 
@@ -53,7 +62,7 @@ class WalletRepository {
 
   /// Se il conto Stripe per ricevere i premi e' pronto. Lo scrive il server.
   Stream<bool> watchContoPronto(String userId) {
-    return _user(
+    return _portafoglio(
       userId,
     ).snapshots().map((snapshot) => snapshot.data()?['payoutReady'] == true);
   }

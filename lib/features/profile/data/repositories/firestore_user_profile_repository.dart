@@ -329,6 +329,11 @@ class FirestoreUserProfileRepository implements UserProfileRepository {
       // non e' un errore: e' il caso normale.
     }
 
+    // **Il portafoglio, prima del profilo.** Le regole lo lasciano cancellare
+    // solo vuoto, e il profilo solo a portafoglio vuoto o gia' cancellato: con
+    // dei soldi dentro restano tutti e due dove sono.
+    await _tryDelete(_firestore.collection('portafogli').doc(userId));
+
     await _tryDelete(user);
   }
 

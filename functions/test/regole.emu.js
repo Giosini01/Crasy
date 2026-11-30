@@ -347,6 +347,37 @@ test('il gioco lo legge solo chi gioca, e non lo scrive nessun telefono', async 
   assert.equal(await scrive('anna', scrittura('config/gioco', { versione: 2 })), false);
 });
 
+test('il portafoglio lo legge solo chi lo possiede, e nessun telefono lo scrive', async () => {
+  const via = (percorso) => ({ delete: `${RADICE}/${percorso}` });
+
+  await prepara('users/emma', { username: 'emma', birthDate: NASCITA, legalVersion: '1.6' });
+  await prepara('portafogli/emma', { walletCents: 500, stripeAccountId: 'acct_e' });
+
+  assert.equal(await legge('emma', 'portafogli/emma'), 200);
+  assert.equal(await legge('bruno', 'portafogli/emma'), 403, 'quello di un altro no');
+  assert.equal(await legge('dino', 'portafogli/dino'), 404, 'il proprio, anche se non c\'e\'');
+
+  assert.equal(
+    await scrive('emma', scrittura('portafogli/emma', { walletCents: 999999 })),
+    false,
+    'un saldo non si scrive'
+  );
+  assert.equal(
+    await scrive('bruno', scrittura('portafogli/bruno', { walletCents: 100 })),
+    false,
+    'nemmeno partendo da zero'
+  );
+
+  assert.equal(await scrive('emma', via('portafogli/emma')), false, 'con dei soldi non si cancella');
+  assert.equal(await scrive('emma', via('users/emma')), false, 'e nemmeno il profilo');
+
+  await prepara('portafogli/emma', { walletCents: 0, stripeAccountId: 'acct_e' });
+
+  assert.equal(await scrive('bruno', via('portafogli/emma')), false, 'vuoto, ma non e\' suo');
+  assert.equal(await scrive('emma', via('portafogli/emma')), true, 'vuoto si');
+  assert.equal(await scrive('emma', via('users/emma')), true, 'e poi il profilo');
+});
+
 test('una foto nasce in attesa, e per pubblicare serve aver accettato', async () => {
   const gara3 = {
     title: 'Terza',

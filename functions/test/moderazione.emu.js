@@ -648,7 +648,10 @@ test('eliminare un account: chiede il nome, non si fa con dei soldi, e lascia le
   const uid = 'espulso';
   const riferimento = db.collection('users').doc(uid);
 
-  await persona(uid, { walletCents: 100 });
+  const portafoglio = db.collection('portafogli').doc(uid);
+
+  await persona(uid);
+  await portafoglio.set({ walletCents: 100, stripeAccountId: 'acct_espulso' });
   await admin.auth().createUser({ uid, email: 'espulso@esempio.it' });
   await foto('gara', uid);
   await riferimento.collection('consents').doc('firma').set({ kind: 'legale', version: '1.6' });
@@ -663,12 +666,13 @@ test('eliminare un account: chiede il nome, non si fa con dei soldi, e lascia le
   await assert.rejects(pannelloCome('eliminaAccount', { uid, motivo: 'Abusi', conferma: uid }), /soldi/);
   assert.equal((await riferimento.get()).exists, true, 'con dei soldi non si tocca niente');
 
-  await riferimento.set({ walletCents: 0 }, { merge: true });
+  await portafoglio.set({ walletCents: 0 }, { merge: true });
 
   const esito = await pannelloCome('eliminaAccount', { uid, motivo: 'Abusi ripetuti', conferma: `@${uid}` });
 
   assert.equal(esito.eliminato, true);
   assert.equal((await riferimento.get()).exists, false);
+  assert.equal((await portafoglio.get()).exists, false, 'il portafoglio va via con il profilo');
   assert.equal((await riferimento.collection('notifications').doc('n').get()).exists, false);
   assert.equal((await db.doc(`users/amico/friends/${uid}`).get()).exists, false);
   assert.equal((await db.doc('challenges/gara/entries/x/comments/suo').get()).exists, false);

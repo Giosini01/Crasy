@@ -231,8 +231,10 @@ async function panoramica(request) {
     numero(utenti.where('lastSeenAt', '>', indietro(GIORNO)), 'oggi'),
     numero(utenti.where('lastSeenAt', '>', indietro(7 * GIORNO)), 'settimana'),
     numero(utenti.where('createdAt', '>', indietro(7 * GIORNO)), 'nuovi'),
-    senzaFermarsi(somma(utenti, 'walletCents'), null, 'custodia'),
-    senzaFermarsi(somma(utenti, 'stripeCents'), null, 'suiConti'),
+    // I saldi stanno nei portafogli, non nei profili: vedi `portafoglioDi` in
+    // payments.js.
+    senzaFermarsi(somma(db.collection('portafogli'), 'walletCents'), null, 'custodia'),
+    senzaFermarsi(somma(db.collection('portafogli'), 'stripeCents'), null, 'suiConti'),
     senzaFermarsi(somma(utenti, 'totalWonCents'), null, 'vinti'),
     senzaFermarsi(
       somma(db.collection('challenges').where('prizeStatus', '==', 'held'), 'prizeCents'),
@@ -1149,9 +1151,15 @@ async function batteria() {
 // Le persone
 // ---------------------------------------------------------------------------
 
-/** Una riga di persona, con email e stato dell'account presi da Firebase Auth. */
-function personaPerIlPannello(doc, conto) {
-  const d = doc.data() || {};
+/**
+ * Una riga di persona, con email e stato dell'account presi da Firebase Auth.
+ *
+ * I soldi arrivano dal suo portafoglio, che e' un documento a parte (vedi
+ * `portafoglioDi` in payments.js): `portafoglio` e' quel documento, o niente se
+ * non ha mai avuto un saldo.
+ */
+function personaPerIlPannello(doc, conto, portafoglio) {
+  const d = { ...(doc.data() || {}), ...((portafoglio && portafoglio.data()) || {}) };
 
   return {
     uid: doc.id,
@@ -1209,14 +1217,19 @@ async function persone({ ordine, q, dopo }) {
     // **I soldi stanno in due campi**, e Firestore non ordina per una somma: si
     // prendono quelli che hanno qualcosa in uno dei due, e si ordinano qui. Non sono
     // mai tanti: chi ha un saldo e' chi ha vinto qualcosa.
+    const portafogli = db.collection('portafogli');
     const [conCustodia, conConto] = await Promise.all([
-      utenti.where('walletCents', '>', 0).limit(500).get(),
-      utenti.where('stripeCents', '>', 0).limit(500).get(),
+      portafogli.where('walletCents', '>', 0).limit(500).get(),
+      portafogli.where('stripeCents', '>', 0).limit(500).get(),
     ]);
     const insieme = new Map([...conCustodia.docs, ...conConto.docs].map((d) => [d.id, d]));
     const quanto = (d) => (d.get('walletCents') || 0) + (d.get('stripeCents') || 0);
+    const piuRicchi = [...insieme.values()].sort((a, b) => quanto(b) - quanto(a)).slice(0, 200);
 
-    fogli = [...insieme.values()].sort((a, b) => quanto(b) - quanto(a)).slice(0, 200);
+    fogli =
+      piuRicchi.length === 0
+        ? []
+        : (await db.getAll(...piuRicchi.map((d) => utenti.doc(d.id)))).filter((d) => d.exists);
   } else {
     const campi = {
       recenti: 'lastSeenAt',
@@ -1239,9 +1252,20 @@ async function persone({ ordine, q, dopo }) {
   }
 
   const conti = await senzaFermarsi(contiDi(fogli.map((d) => d.id)), new Map(), 'conti');
+  const portafogli = await senzaFermarsi(
+    (async () =>
+      new Map(
+        (fogli.length === 0
+          ? []
+          : await db.getAll(...fogli.map((d) => db.collection('portafogli').doc(d.id)))
+        ).map((p) => [p.id, p])
+      ))(),
+    new Map(),
+    'portafogli'
+  );
 
   return {
-    persone: fogli.map((d) => personaPerIlPannello(d, conti.get(d.id))),
+    persone: fogli.map((d) => personaPerIlPannello(d, conti.get(d.id), portafogli.get(d.id))),
     ancora: !cerca && ordine !== 'soldi' && fogli.length === LIMITE,
   };
 }
@@ -1254,7 +1278,7 @@ async function saldiConti({ uids }) {
     return { saldi: {} };
   }
 
-  const fogli = await db.getAll(...elenco.map((uid) => db.collection('users').doc(uid)));
+  const fogli = await db.getAll(...elenco.map((uid) => db.collection('portafogli').doc(uid)));
   const saldi = {};
   let stripe;
 
@@ -1297,6 +1321,11 @@ async function persona({ uid }) {
   }
 
   const conto = await senzaFermarsi(admin.auth().getUser(id), null, 'conto');
+  const portafoglio = await senzaFermarsi(
+    db.collection('portafogli').doc(id).get(),
+    null,
+    'portafoglio'
+  );
 
   const [
     movimenti,
@@ -1352,7 +1381,7 @@ async function persona({ uid }) {
   const statoDelGioco = gioco && gioco.exists ? gioco.data() : null;
 
   let stripe = null;
-  const contoStripe = doc.get('stripeAccountId');
+  const contoStripe = portafoglio ? portafoglio.get('stripeAccountId') : null;
 
   if (contoStripe) {
     // Dentro una funzione e non qui sotto: se la chiave manca, l'errore arriva gia' nel
@@ -1394,7 +1423,7 @@ async function persona({ uid }) {
   };
 
   return {
-    persona: personaPerIlPannello(doc, conto),
+    persona: personaPerIlPannello(doc, conto, portafoglio),
     profilo: {
       bio: doc.get('bio') || '',
       birthDate: ms(doc.get('birthDate')),
@@ -1490,8 +1519,12 @@ async function eliminaAccount({ uid, motivo, conferma }, chi) {
     throw new HttpsError('failed-precondition', 'È un amministratore: non si elimina da qui.');
   }
 
+  // I soldi stanno nel portafoglio. Si guarda anche il profilo, per chi non e'
+  // ancora stato spostato (vedi `tool/sposta_i_portafogli.js`).
+  const portafoglioRef = db.collection('portafogli').doc(id);
+  const portafoglio = await portafoglioRef.get();
   const soldi = ['walletCents', 'withdrawingCents', 'stripeCents', 'spostandoCents'].reduce(
-    (totale, campo) => totale + (doc.get(campo) || 0),
+    (totale, campo) => totale + (portafoglio.get(campo) || 0) + (doc.get(campo) || 0),
     0
   );
 
@@ -1572,6 +1605,8 @@ async function eliminaAccount({ uid, motivo, conferma }, chi) {
   }
 
   await ref.delete();
+  // Vuoto, a questo punto: va via con il profilo, come quando ne era un pezzo.
+  await portafoglioRef.delete().catch(() => {});
 
   // Chi non puo' piu' entrare deve sapere perche', e come contestarlo.
   if (conto && conto.email) {

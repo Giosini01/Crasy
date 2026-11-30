@@ -3,6 +3,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Se il portafoglio di una persona non c'e', o non ha soldi dentro. Vedi
+    // `match /portafogli/{uid}`.
+    function portafoglioVuoto(uid) {
+      let percorso = /databases/$(database)/documents/portafogli/$(uid);
+
+      // Il secondo pezzo si legge solo se il documento c'e': `get` su un
+      // documento che non esiste non ha dati, e la regola andrebbe in errore.
+      return !exists(percorso) || senzaSoldi(get(percorso).data);
+    }
+
+    function senzaSoldi(conto) {
+      return conto.get('walletCents', 0) == 0
+             && conto.get('withdrawingCents', 0) == 0
+             && conto.get('stripeCents', 0) == 0
+             && conto.get('spostandoCents', 0) == 0;
+    }
+
     function signedIn() {
       return request.auth != null;
     }
@@ -360,12 +377,17 @@ service cloud.firestore {
       // Si legge con `get` perche' il saldo nasce solo con il primo premio: un
       // profilo che non ha mai vinto niente quel campo non ce l'ha, e
       // pretenderlo lo renderebbe incancellabile.
+      //
+      // I soldi adesso stanno in `portafogli/{uid}`: il profilo si cancella
+      // solo se quel documento non c'e' piu' o e' vuoto. I campi qui sotto
+      // restano per chi non e' ancora stato spostato.
       allow delete: if signedIn()
                     && request.auth.uid == userId
                     && resource.data.get('walletCents', 0) == 0
                     && resource.data.get('withdrawingCents', 0) == 0
                     && resource.data.get('stripeCents', 0) == 0
-                    && resource.data.get('spostandoCents', 0) == 0;
+                    && resource.data.get('spostandoCents', 0) == 0
+                    && portafoglioVuoto(userId);
 
       // **Il registro dei consensi. Si scrive e non si tocca piu'.**
       //
@@ -1439,6 +1461,27 @@ service cloud.firestore {
 
     match /impostazioni/{documento} {
       allow read, write: if false;
+    }
+
+    // **Il portafoglio: quanto ha, dove sta, il conto Stripe.**
+    //
+    // Prima stava dentro il profilo, che legge chiunque abbia un account: l'app
+    // non lo mostrava, ma bastava leggere il documento per sapere quanto aveva
+    // ognuno. Qui lo legge solo il diretto interessato, e non lo scrive nessun
+    // telefono: un saldo scrivibile da qui vale quanto chi lo scrive vuole.
+    //
+    // Si cancella solo vuoto, ed e' l'unica scrittura concessa: e' il pezzo
+    // che va via con l'account (vedi `eraseUserData`).
+    match /portafogli/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if false;
+      allow delete: if signedIn()
+                    && request.auth.uid == uid
+                    && senzaSoldi(resource.data);
+
+      match /{sotto=**} {
+        allow read, write: if false;
+      }
     }
 
     // **Il gioco: XP, livello, sfide del giorno e traguardi.**

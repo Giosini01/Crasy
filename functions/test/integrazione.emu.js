@@ -137,19 +137,21 @@ test.before(async () => {
   await db.collection('users').doc(CHI).set({
     username: 'mario',
     legalVersion: '1.6',
-    walletCents: 500,
-    stripeCents: 1200,
     totalWonCents: 3000,
     totalWonCount: 2,
     followersCount: 7,
-    stripeAccountId: 'acct_x',
     lastSeenAt: admin.firestore.Timestamp.now(),
     createdAt: admin.firestore.Timestamp.now(),
+  });
+  // I soldi nel portafoglio, non nel profilo: vedi `portafoglioDi`.
+  await db.collection('portafogli').doc(CHI).set({
+    walletCents: 500,
+    stripeCents: 1200,
+    stripeAccountId: 'acct_x',
   });
   await db.collection('users').doc(AMICO).set({
     username: 'luigi',
     legalVersion: '1.6',
-    walletCents: 0,
     lastSeenAt: admin.firestore.Timestamp.now(),
     createdAt: admin.firestore.Timestamp.now(),
   });
@@ -881,7 +883,7 @@ test('il saldo dice quanto si puo spendere adesso, e cosa e ancora in arrivo', a
 
   // Una persona solo per questa prova: gli altri conti del pannello non si toccano.
   const chi = 'conto1';
-  const utente = db.collection('users').doc(chi);
+  const utente = db.collection('portafogli').doc(chi);
 
   await utente.set({
     stripeAccountId: 'acct_1',
@@ -1443,7 +1445,7 @@ test('nei guadagni una rifiutata lascia CRASY a zero, e una in revisione puo tor
 });
 
 test('pagata col portafoglio: resta in pausa, e se non esce torna tutta nel portafoglio', async () => {
-  const utente = db.collection('users').doc(CHI);
+  const utente = db.collection('portafogli').doc(CHI);
   const saldoPrima = (await utente.get()).get('walletCents') || 0;
 
   await utente.set({ walletCents: saldoPrima + 300 }, { merge: true });
@@ -1930,4 +1932,64 @@ test('le regole: nessun telefono scrive una missione, nemmeno perfetta', async (
   // Chi l'ha lanciata la puo' ancora cancellare da vuota, come prima.
   assert.equal(await daTelefono('GET', `challenges/${challengeId}`, CHI), 200);
   assert.equal(await daTelefono('DELETE', `challenges/${challengeId}`, CHI), 200);
+});
+
+test('i saldi lasciano il profilo e vanno nel portafoglio, una volta sola', async () => {
+  const { spostaIPortafogli } = require('../tool/sposta_i_portafogli');
+  const profilo = db.collection('users').doc('vecchio');
+  const portafoglio = db.collection('portafogli').doc('vecchio');
+
+  await profilo.set({
+    username: 'vecchio',
+    totalWonCents: 900,
+    walletCents: 300,
+    stripeCents: 700,
+    stripeAccountId: 'acct_v',
+    payoutReady: true,
+  });
+  // Un premio arrivato fra il deploy delle funzioni e lo script: e' gia' li'.
+  await portafoglio.set({ walletCents: 100 });
+
+  const prova = await spostaIPortafogli(db, { scrivi: false });
+
+  assert.ok(prova.daSpostare >= 1);
+  assert.equal((await profilo.get()).get('walletCents'), 300, 'senza --scrivi non si tocca niente');
+
+  const fatto = await spostaIPortafogli(db, { scrivi: true });
+
+  assert.ok(fatto.spostati >= 1);
+  assert.deepEqual(fatto.conflitti, []);
+
+  const dopo = (await portafoglio.get()).data();
+
+  assert.equal(dopo.walletCents, 400, 'si somma, non si sovrascrive');
+  assert.equal(dopo.stripeCents, 700);
+  assert.equal(dopo.stripeAccountId, 'acct_v');
+  assert.equal(dopo.payoutReady, true);
+
+  const pubblico = (await profilo.get()).data();
+
+  for (const campo of ['walletCents', 'stripeCents', 'stripeAccountId', 'payoutReady']) {
+    assert.equal(campo in pubblico, false, `${campo} e' ancora nel profilo`);
+  }
+
+  assert.equal(pubblico.totalWonCents, 900, 'quanto ha vinto resta pubblico');
+  assert.equal(pubblico.username, 'vecchio');
+
+  const ancora = await spostaIPortafogli(db, { scrivi: true });
+
+  assert.equal(ancora.daSpostare, 0);
+  assert.equal((await portafoglio.get()).get('walletCents'), 400, 'rilanciato non somma due volte');
+
+  // Due spostamenti verso Stripe in corso, uno per parte: non si decide alla cieca.
+  await profilo.set({ spostandoCents: 50, spostamentoId: 'a' }, { merge: true });
+  await portafoglio.set({ spostandoCents: 70, spostamentoId: 'b' }, { merge: true });
+
+  const conflitto = await spostaIPortafogli(db, { scrivi: true });
+
+  assert.deepEqual(conflitto.conflitti, ['vecchio']);
+  assert.equal((await profilo.get()).get('spostandoCents'), 50, 'resta dov\'era');
+  assert.equal((await portafoglio.get()).get('spostandoCents'), 70);
+
+  await Promise.all([profilo.delete(), portafoglio.delete()]);
 });
