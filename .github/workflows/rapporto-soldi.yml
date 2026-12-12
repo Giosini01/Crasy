@@ -1,0 +1,71 @@
+# **Il rapporto dei soldi: si fa partire a mano, legge e basta.**
+#
+# Fondo, missioni pagate, proposte, portafogli e Stripe del periodo, in un file JSON che
+# resta un artefatto privato di questa procedura e che GitHub cancella dopo un giorno.
+# Da li' si scrive il documento con guadagni, spese e soldi trattenuti. Non scrive niente
+# nel database e non tocca Stripe. Vedi functions/tool/rapporto_soldi.js.
+
+name: Rapporto dei soldi
+
+on:
+  workflow_dispatch:
+    inputs:
+      giorni:
+        description: 'Quanti giorni indietro (da 1 a 365)'
+        type: string
+        default: '30'
+
+permissions:
+  contents: read
+
+jobs:
+  rapporto:
+    name: Rapporto
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Dipendenze delle funzioni
+        working-directory: functions
+        run: npm ci
+
+      - name: Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Credenziali di servizio
+        env:
+          CHIAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -e
+          printf '%s' "$CHIAVE" > "$RUNNER_TEMP/chiave.json"
+          chmod 600 "$RUNNER_TEMP/chiave.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/chiave.json" >> "$GITHUB_ENV"
+
+      - name: Rapporto
+        working-directory: functions
+        env:
+          PROGETTO: ${{ vars.FIREBASE_PROJECT_ID }}
+          GIORNI: ${{ inputs.giorni }}
+        run: |
+          set -e
+          STRIPE=$(firebase functions:secrets:access STRIPE_SECRET_KEY --project "$PROGETTO")
+          echo "::add-mask::$STRIPE"
+          STRIPE_SECRET_KEY="$STRIPE" GCLOUD_PROJECT="$PROGETTO" node tool/rapporto_soldi.js \
+            --chiave "$RUNNER_TEMP/chiave.json" --giorni "$GIORNI" --uscita "$RUNNER_TEMP/rapporto.json"
+
+      - name: File del rapporto
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapporto-soldi
+          path: ${{ runner.temp }}/rapporto.json
+          retention-days: 1
+
+      - name: Pulizia credenziali
+        if: always()
+        run: rm -f "$RUNNER_TEMP/chiave.json" "$RUNNER_TEMP/rapporto.json"
