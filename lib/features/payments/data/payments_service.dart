@@ -484,7 +484,10 @@ class PaymentsService {
   withdraw() async {
     final result = await _functions
         .httpsCallable('withdrawWallet')
-        .call<Map<Object?, Object?>>()
+        // **Questa app mostra le spese prima di confermare**: il server puo'
+        // trattenere i costi di Stripe per intero. A un'app di prima, che dice
+        // "1 €", il server trattiene un euro. Vedi `functions/tariffe.js`.
+        .call<Map<Object?, Object?>>({'versioneSpese': 2})
         .timeout(const Duration(seconds: 30));
     final dati = result.data;
     int cifra(String campo) => (dati[campo] as num?)?.toInt() ?? 0;

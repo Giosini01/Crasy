@@ -1,5 +1,6 @@
 import 'package:crasy/features/payments/domain/entities/conto_bancario.dart';
 import 'package:crasy/features/payments/domain/entities/saldo_spendibile.dart';
+import 'package:crasy/features/payments/domain/entities/spese_prelievo.dart';
 
 /// **Quello che Stripe dice del conto di una persona, in una risposta sola.**
 ///
@@ -7,7 +8,12 @@ import 'package:crasy/features/payments/domain/entities/saldo_spendibile.dart';
 /// i prelievi arrivano tutti da `statoConto`: chiederli separati vorrebbe dire
 /// due giri sul server, e due attese, per la stessa schermata.
 class RiepilogoConto {
-  const RiepilogoConto({this.saldo, this.banca});
+  const RiepilogoConto({
+    this.saldo,
+    this.banca,
+    this.prelievo,
+    this.tariffe = TariffePrelievo.predefinite,
+  });
 
   /// Dalla risposta di `statoConto`. Ognuna delle due parti puo' mancare da
   /// sola: un conto non ancora pronto ha una banca e nessun saldo, e uno
@@ -27,8 +33,16 @@ class RiepilogoConto {
             )
           : null,
       banca: ContoBancario.daMappa(dati['banca']),
+      prelievo: AnteprimaPrelievo.daMappa(dati['prelievo']),
+      tariffe: TariffePrelievo.daMappa(dati['tariffePrelievo']),
     );
   }
+
+  /// Quanto costerebbe prelevare adesso. Nullo se Stripe non ha detto il saldo.
+  final AnteprimaPrelievo? prelievo;
+
+  /// Le tariffe dei prelievi, come le manda il server.
+  final TariffePrelievo tariffe;
 
   /// Nullo quando non si sa: vedi `PaymentsService.saldoSpendibile`.
   final SaldoSpendibile? saldo;

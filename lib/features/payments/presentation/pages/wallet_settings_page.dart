@@ -5,8 +5,8 @@ import 'package:crasy/core/utils/app_money.dart';
 import 'package:crasy/core/widgets/app_background.dart';
 import 'package:crasy/core/widgets/flame_waiting.dart';
 import 'package:crasy/features/challenges/presentation/providers/challenge_providers.dart';
+import 'package:crasy/features/payments/domain/entities/spese_prelievo.dart';
 import 'package:crasy/features/payments/domain/entities/wallet.dart';
-import 'package:crasy/features/payments/domain/prize_ledger.dart';
 import 'package:crasy/features/payments/presentation/pages/payout_details_page.dart';
 import 'package:crasy/features/payments/presentation/providers/payments_providers.dart';
 import 'package:flutter/material.dart';
@@ -184,6 +184,8 @@ class _WalletSettingsPageState extends ConsumerState<WalletSettingsPage> {
     final contoPronto = contoInArrivo.valueOrNull == true;
     final dati = datiInArrivo.valueOrNull;
     final banca = riepilogoInArrivo.valueOrNull?.banca;
+    final tariffe =
+        riepilogoInArrivo.valueOrNull?.tariffe ?? TariffePrelievo.predefinite;
 
     // **Mentre carica, la fiamma: niente righe che cambiano sotto gli
     // occhi.** La banca arriva da Stripe e ci mette un attimo; scrivere prima
@@ -290,9 +292,29 @@ class _WalletSettingsPageState extends ConsumerState<WalletSettingsPage> {
                         etichetta: 'Prelievo minimo',
                         valore: AppMoney.format(Wallet.minimumWithdrawalCents),
                       ),
+                      // **Le spese sono i costi di Stripe, e le paga chi
+                      // preleva.** Le cifre le manda il server: vedi
+                      // `TariffePrelievo`.
                       _Riga(
-                        etichetta: 'Spese per prelievo',
-                        valore: AppMoney.format(PrizeLedger.withdrawalFeeCents),
+                        etichetta: 'Conto attivo del mese',
+                        valore:
+                            '${AppMoney.format(tariffe.contoAttivoCents)}, al '
+                            'primo prelievo',
+                      ),
+                      _Riga(
+                        etichetta: 'Bonifico',
+                        valore:
+                            '${AppMoney.format(tariffe.bonificoCents)} + '
+                            '${tariffe.percentuale}, a ogni prelievo',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'Sono i costi che Stripe chiede per mandare i soldi in '
+                        'banca, e li paghi tu: CRASY non ci guadagna niente. Il '
+                        'conto attivo si paga una volta al mese, anche se '
+                        'prelevi più volte. Prima di confermare vedi quanto ti '
+                        'arriva.',
+                        style: nota,
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(

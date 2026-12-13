@@ -424,9 +424,9 @@ void main() {
     });
 
     test('alzare i testi vuol dire richiedere il consenso', () {
-      expect(LegalTexts.version, '1.6');
-      expect(profilo(versione: '1.5').acceptedLegalVersion('1.6'), isFalse);
-      expect(profilo(versione: '1.6').acceptedLegalVersion('1.6'), isTrue);
+      expect(LegalTexts.version, '1.7');
+      expect(profilo(versione: '1.6').acceptedLegalVersion('1.7'), isFalse);
+      expect(profilo(versione: '1.7').acceptedLegalVersion('1.7'), isTrue);
     });
 
     test('resta una scelta sola facoltativa, e non parla di pubblicita\'', () {

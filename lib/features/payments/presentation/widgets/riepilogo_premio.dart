@@ -71,8 +71,11 @@ class RiepilogoPremio extends ConsumerWidget {
             label: 'Commissioni banca',
             value: AppMoney.format(PrizeLedger.processingFeeCents(cents)),
           ),
+          // **Detto per quello che e'**: i cinque centesimi pagano Radar,
+          // l'antifrode di Stripe sulla carta. Prima si chiamava "Servizio
+          // CRASY", e non diceva a cosa serve (cambiato il 12 dicembre 2026).
           _RigaDelConto(
-            label: 'Servizio CRASY',
+            label: 'Antifrode',
             value: AppMoney.format(PrizeLedger.serviceCents),
           ),
           // **Il portafoglio si dice qui, non al momento di pagare.**

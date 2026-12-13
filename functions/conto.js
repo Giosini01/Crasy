@@ -33,9 +33,6 @@
 /** Dove va una riga del registro di Stripe. */
 function voceDelMovimento(movimento) {
   const tipo = String(movimento.type || '');
-  const fonte = movimento.source && typeof movimento.source === 'object' ? movimento.source : {};
-  const meta = fonte.metadata || {};
-  const descrizione = String(movimento.description || fonte.description || '');
 
   if (tipo === 'charge' || tipo === 'payment') {
     return 'incasso';
@@ -45,13 +42,13 @@ function voceDelMovimento(movimento) {
     return 'spesa';
   }
 
-  // **L'euro di spese su un prelievo**: torna dal conto del vincitore con un
-  // annullamento parziale di un suo premio. Lo scrive `prendiLeSpese`.
-  if (
-    /^transfer/.test(tipo) &&
-    (movimento.amount || 0) > 0 &&
-    (/spese di prelievo/i.test(descrizione) || meta.movimentoId)
-  ) {
+  // **Le spese di un prelievo**: tornano dal conto del vincitore con un
+  // annullamento parziale di un suo premio. Lo scrive `prendiLeSpese`, ed e'
+  // l'unico posto di CRASY che annulla un trasferimento: **ogni** trasferimento
+  // che torna indietro e' questo. Non si guarda la descrizione: Stripe sul
+  // registro scrive "REFUND FOR TRANSFER", non quella che gli diamo noi, e cosi'
+  // le spese finivano fra i premi girati invece che fra le entrate.
+  if (/^transfer/.test(tipo) && (movimento.amount || 0) > 0) {
     return 'speseDiPrelievo';
   }
 

@@ -37,6 +37,7 @@ const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https')
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { autoreDi } = require('./autori');
 const { bancaDelConto } = require('./banca');
+const { TARIFFE_PRELIEVO, spesePrelievo, meseDi } = require('./tariffe');
 const posta = require('./posta');
 const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
@@ -225,12 +226,14 @@ const PROCESSING_FIXED_CENTS = 25;
 const SERVIZIO_CENTS = 5;
 
 /**
- * **Le spese di un prelievo: un euro, a carico di chi preleva.**
+ * **Le spese di un prelievo per chi ha l'app di prima: un euro.**
  *
- * Stripe fa pagare a CRASY ogni conto che riceve un bonifico nel mese (due
- * euro) piu' una piccola parte del bonifico. Un euro a prelievo ne copre circa
- * la meta' e il resto si recupera con il dieci per cento sui premi. Si prende
- * dal conto del vincitore subito prima del bonifico (vedi `prendiLeSpese`).
+ * Dal 13 dicembre 2026 chi preleva paga tutti i costi di Stripe del suo prelievo
+ * (vedi `tariffe.js`). Ma l'app di prima scrive "1 € di spese" e non mostra altro:
+ * a chi preleva da li' si trattiene quello che gli e' stato detto. Le spese nuove
+ * valgono per chi preleva dall'app nuova, che le mostra prima di confermare e lo dice
+ * mandando `versioneSpese: 2`. Si prendono dal conto del vincitore subito prima del
+ * bonifico (vedi `prendiLeSpese`).
  */
 const SPESE_PRELIEVO_CENTS = 100;
 
@@ -1645,6 +1648,21 @@ exports.statoConto = onCall(
         }
       : {};
 
+    // **Quanto costerebbe prelevare adesso**, per dirlo prima che si prema: le spese
+    // le paga chi preleva (vedi `tariffe.js`), e vanno lette prima, non scoperte in
+    // banca. Le tariffe viaggiano con la risposta, cosi' l'app non le tiene scritte.
+    const primoDelMese = utente.get('ultimoMesePrelievo') !== meseDi();
+    const prelievo = letto
+      ? {
+          prelievo: {
+            disponibileCents: saldo.disponibile,
+            speseCents: spesePrelievo(saldo.disponibile, { primoDelMese }),
+            primoDelMese,
+            minimoCents: MIN_WITHDRAWAL_CENTS,
+          },
+        }
+      : {};
+
     return {
       collegato: true,
       pronto: true,
@@ -1653,7 +1671,9 @@ exports.statoConto = onCall(
       banca: conto.banca,
       disponibileCents: saldo.disponibile,
       inArrivoCents: saldo.inArrivo,
+      tariffePrelievo: TARIFFE_PRELIEVO,
       ...spendibile,
+      ...prelievo,
     };
   }
 );
@@ -2233,6 +2253,16 @@ exports.withdrawWallet = onCall(
 
       const movementRef = userRef.collection('wallet').doc();
 
+      // **Quanto si trattiene.** Dall'app nuova tutti i costi di Stripe di questo
+      // prelievo, che ha mostrato prima di confermare; dall'app di prima l'euro
+      // che quella dice. Vedi `SPESE_PRELIEVO_CENTS`.
+      const mese = meseDi();
+      const primoDelMese = user.get('ultimoMesePrelievo') !== mese;
+      const dovute =
+        Number(request.data && request.data.versioneSpese) >= 2
+          ? spesePrelievo(saldo.disponibile, { primoDelMese })
+          : SPESE_PRELIEVO_CENTS;
+
       // **Prima le spese, poi il bonifico.** Se non si riesce a prenderle il
       // bonifico parte lo stesso e per intero: nessuno deve perdere un premio
       // per un nostro problema con Stripe. Quello che manca lo si vede nei log.
@@ -2241,7 +2271,7 @@ exports.withdrawWallet = onCall(
         userId,
         accountId,
         movementRef.id,
-        Math.min(SPESE_PRELIEVO_CENTS, saldo.disponibile)
+        Math.min(dovute, saldo.disponibile)
       );
 
       await stripe.payouts.create(
@@ -2264,6 +2294,9 @@ exports.withdrawWallet = onCall(
           contoRef,
           {
             stripeCents: Math.max(0, (fresco.get('stripeCents') || 0) - suStripe),
+            // Il mese di questo bonifico: il prossimo prelievo dello stesso mese
+            // non paga di nuovo il conto attivo. Vedi `tariffe.js`.
+            ultimoMesePrelievo: mese,
           },
           { merge: true }
         );

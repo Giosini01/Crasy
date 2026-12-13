@@ -33,9 +33,8 @@ abstract final class PrizeLedger {
   /// cifra del server (`SERVIZIO_CENTS`). Col portafoglio non si applica.
   static const int serviceCents = 5;
 
-  /// Le spese di un prelievo, a carico di chi preleva: un euro. Stessa cifra
-  /// del server (`SPESE_PRELIEVO_CENTS`).
-  static const int withdrawalFeeCents = 100;
+  // Le spese di un prelievo non stanno piu' qui: sono i costi di Stripe, li paga
+  // chi preleva, e le cifre le manda il server. Vedi `TariffePrelievo`.
 
   /// Quanto trattiene CRASY su un premio.
   ///

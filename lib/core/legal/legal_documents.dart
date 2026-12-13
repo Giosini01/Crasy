@@ -167,7 +167,13 @@ abstract final class LegalTexts {
   /// e blocchi. **Da questa versione i Termini si accettano prima di creare
   /// l'account**, e chi ha gia' un account non entra senza: vedi `AuthPage` e
   /// `sessionLandingRouteProvider`.
-  static const String version = '1.6';
+  ///
+  /// **1.7: le spese di prelievo le paga chi preleva, tutte.** Non piu' un euro
+  /// fisso: i costi che Stripe chiede per il bonifico — una quota al primo
+  /// prelievo del mese, e una piccola a ogni prelievo — mostrati nell'app prima
+  /// di confermare. Le cifre non stanno nei Termini, che dicono la regola: stanno
+  /// nell'app, e le manda il server (`functions/tariffe.js`).
+  static const String version = '1.7';
 
   /// Chi risponde di questi dati. **Solo la partita IVA, senza ragione
   /// sociale**: e' cosi' che CRASY si firma ovunque, app e sito. Il contatto e'
@@ -259,10 +265,13 @@ Di regola CRASY non custodisce le somme vinte. Alla chiusura della missione il
 premio, al
 netto della percentuale di CRASY, viene trasferito sul conto Stripe del
 vincitore. Da li' il vincitore puo' trasferirlo sul proprio conto bancario a
-partire dall'importo minimo indicato nell'app. Ogni prelievo ha una spesa fissa
-di 1 euro, che si trattiene dalla somma prelevata e che e' indicata nell'app
-prima della richiesta: contribuisce ai costi che Stripe addebita a CRASY per
-ogni trasferimento verso la banca. Le somme possono diventare disponibili alcuni giorni dopo
+partire dall'importo minimo indicato nell'app. Ogni prelievo ha delle spese,
+che si trattengono dalla somma prelevata e sono indicate nell'app prima di
+confermare la richiesta, insieme a quanto arriva in banca. Sono i costi che
+Stripe addebita per mandare i soldi sul conto bancario, e li paga per intero chi
+preleva: una quota fissa per ogni mese in cui si preleva, addebitata al primo
+prelievo del mese, piu' una piccola quota fissa e una percentuale su ogni
+prelievo. Le somme possono diventare disponibili alcuni giorni dopo
 la vittoria, secondo i tempi di Stripe.
 
 Se il trasferimento non e' possibile, per esempio perche' il conto non e'
@@ -630,7 +639,8 @@ possono parteciparvi le persone che le finanziano. Al vincitore va il premio
 meno la percentuale di CRASY, indicata nell'app prima del pagamento. Il premio arriva sul conto di pagamento a nome
 del vincitore presso Stripe (Termini e Condizioni, punto 5); da li' si
 trasferisce sul proprio conto bancario a partire dall'importo minimo indicato
-nell'app, con una spesa fissa di 1 euro per ogni prelievo. Se nessuno partecipa, a chi l'aveva messo torna quello che ha pagato, tranne le commissioni di pagamento;
+nell'app. Le spese del prelievo sono i costi di Stripe, le paga chi preleva e
+sono indicate nell'app prima di confermare. Se nessuno partecipa, a chi l'aveva messo torna quello che ha pagato, tranne le commissioni di pagamento;
 per gli altri rimborsi e per le contestazioni valgono i Termini e Condizioni,
 punto 7.
 

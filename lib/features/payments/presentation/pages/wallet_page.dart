@@ -13,8 +13,8 @@ import 'package:crasy/features/inviti/presentation/providers/inviti_providers.da
 import 'package:crasy/features/payments/domain/entities/conto_bancario.dart';
 import 'package:crasy/features/payments/domain/entities/prize_status.dart';
 import 'package:crasy/features/payments/domain/entities/saldo_spendibile.dart';
+import 'package:crasy/features/payments/domain/entities/spese_prelievo.dart';
 import 'package:crasy/features/payments/domain/entities/wallet.dart';
-import 'package:crasy/features/payments/domain/prize_ledger.dart';
 import 'package:crasy/features/payments/presentation/providers/payments_providers.dart';
 import 'package:crasy/features/payments/presentation/widgets/collega_conto.dart';
 import 'package:flutter/material.dart';
@@ -46,6 +46,119 @@ class _WalletPageState extends ConsumerState<WalletPage> {
   bool _working = false;
   String? _message;
 
+  /// **La conferma del prelievo, con le spese voce per voce.**
+  ///
+  /// Le cifre vengono dal server (`statoConto`): quanto partirebbe adesso, le
+  /// spese di Stripe che paga chi preleva, se e' il primo prelievo del mese. Se il
+  /// server non le ha dette, si scrive la regola con le tariffe, senza inventare
+  /// un totale.
+  Future<bool> _confermaIlPrelievo() async {
+    final riepilogo = ref.read(riepilogoContoProvider).valueOrNull;
+    final anteprima = riepilogo?.prelievo;
+    final tariffe = riepilogo?.tariffe ?? TariffePrelievo.predefinite;
+    final banca = riepilogo?.banca?.descrizione ?? 'la tua banca';
+    final entro = AppDateUtils.aggiungiGiorniLavorativi(
+      DateTime.now(),
+      Wallet.giorniPerIlPrelievo,
+    );
+
+    Widget riga(String testo, String cifra, {bool forte = false}) {
+      final stile = forte
+          ? Theme.of(context).textTheme.titleSmall
+          : Theme.of(context).textTheme.bodyMedium;
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: Text(testo, style: stile)),
+            const SizedBox(width: AppSpacing.sm),
+            Text(cifra, style: stile),
+          ],
+        ),
+      );
+    }
+
+    final si = await showDialog<bool>(
+      context: context,
+      builder: (finestra) => AlertDialog(
+        title: const Text('Confermi il prelievo?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (anteprima != null) ...[
+              riga('Prelevi', AppMoney.format(anteprima.disponibileCents)),
+              if (anteprima.primoDelMese)
+                riga(
+                  'Spese Stripe: conto attivo del mese',
+                  '−${AppMoney.format(tariffe.contoAttivoCents)}',
+                ),
+              riga(
+                'Spese Stripe: bonifico '
+                    '(${AppMoney.format(tariffe.bonificoCents)} + '
+                    '${tariffe.percentuale})',
+                '−${AppMoney.format(anteprima.speseCents - (anteprima.primoDelMese ? tariffe.contoAttivoCents : 0))}',
+              ),
+              const Divider(),
+              riga(
+                'Ti arrivano',
+                AppMoney.format(anteprima.arrivaCents),
+                forte: true,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Su $banca, entro ${Wallet.giorniPerIlPrelievo} giorni '
+                'lavorativi: al più tardi '
+                '${AppDateUtils.formatGiornoDellaSettimana(entro)}.',
+                style: Theme.of(finestra).textTheme.bodySmall,
+              ),
+            ] else
+              Text(
+                'Le spese sono i costi di Stripe per il bonifico, e le paghi '
+                'tu: ${AppMoney.format(tariffe.contoAttivoCents)} al primo '
+                'prelievo del mese, più ${AppMoney.format(tariffe.bonificoCents)} '
+                'e il ${tariffe.percentuale} a ogni prelievo. Arrivano su '
+                '$banca entro ${Wallet.giorniPerIlPrelievo} giorni lavorativi.',
+              ),
+            const SizedBox(height: AppSpacing.sm),
+            // **Chi prende questi soldi, detto chiaro.** Non CRASY: Stripe, che
+            // custodisce i premi a nome di chi li vince e fa il bonifico.
+            Text(
+              anteprima == null || anteprima.primoDelMese
+                  ? 'Queste spese non le prende CRASY. Le chiede Stripe, la '
+                        'società che custodisce i tuoi premi a nome tuo e ti '
+                        'fa il bonifico: '
+                        '${AppMoney.format(tariffe.contoAttivoCents)} per '
+                        'tenere attivo il tuo conto nel mese in cui ricevi '
+                        'soldi, più il costo del bonifico. CRASY non ci '
+                        'guadagna niente. Il conto attivo si paga una volta '
+                        'al mese: gli altri prelievi di questo mese pagano '
+                        'solo il bonifico.'
+                  : 'Queste spese non le prende CRASY: sono il costo che '
+                        'Stripe chiede per il bonifico. Il conto attivo di '
+                        'questo mese l\'hai già pagato.',
+              style: Theme.of(finestra).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(finestra).pop(false),
+            child: const Text('Annulla'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(finestra).pop(true),
+            child: const Text('Preleva'),
+          ),
+        ],
+      ),
+    );
+
+    return si == true;
+  }
+
   Future<void> _withdraw() async {
     // **Prima il conto, poi i soldi.** Chi non l'ha ancora collegato non si
     // prende un errore: si prende la spiegazione e il modulo, una volta sola.
@@ -55,6 +168,12 @@ class _WalletPageState extends ConsumerState<WalletPage> {
     // punto e' il conto, `assicuratiIlConto` copre lo schermo con la sua
     // fiamma; il velo di questa pagina si accende dopo, sul prelievo.
     if (!await assicuratiIlConto(context, ref) || !mounted) {
+      return;
+    }
+
+    // **Le spese si leggono prima, non in banca.** Le paga chi preleva, tutte:
+    // si dice quanto parte, quanto si trattiene e perche', e quanto arriva.
+    if (!await _confermaIlPrelievo() || !mounted) {
       return;
     }
 
@@ -280,11 +399,21 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            contoPronto || (dati != null && dati.isComplete)
+                            // **Le spese con la cifra, quando il server la
+                            // dice**: sono i costi di Stripe, e li paga chi
+                            // preleva. Vedi `TariffePrelievo`.
+                            riepilogo?.prelievo != null && wallet.canWithdraw
+                                ? 'Spese Stripe '
+                                      '${AppMoney.format(riepilogo!.prelievo!.speseCents)} · '
+                                      'ti arrivano '
+                                      '${AppMoney.format(riepilogo.prelievo!.arrivaCents)} · '
+                                      'entro ${Wallet.giorniPerIlPrelievo} '
+                                      'giorni lavorativi'
+                                : contoPronto ||
+                                      (dati != null && dati.isComplete)
                                 ? 'Da ${AppMoney.format(Wallet.minimumWithdrawalCents)} '
-                                      'in su · '
-                                      '${AppMoney.format(PrizeLedger.withdrawalFeeCents)} '
-                                      'di spese · arrivano entro '
+                                      'in su · spese di Stripe a carico tuo · '
+                                      'arrivano entro '
                                       '${Wallet.giorniPerIlPrelievo} giorni '
                                       'lavorativi'
                                 : 'La prima volta servono nome, cognome e '
@@ -457,7 +586,7 @@ String _confermaDelPrelievo({
     'Arrivano entro ${Wallet.giorniPerIlPrelievo} giorni lavorativi, al più '
         'tardi ${AppDateUtils.formatGiornoDellaSettimana(entro)}.',
     if (speseCents > 0)
-      '${AppMoney.format(speseCents)} sono le spese di prelievo.',
+      '${AppMoney.format(speseCents)} sono le spese di Stripe per il bonifico.',
     if (inArrivoCents > 0)
       'Altri ${AppMoney.format(inArrivoCents)} sono ancora in arrivo: li potrai '
           'prelevare fra qualche giorno.',
@@ -699,11 +828,7 @@ class _Bonus extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.card_giftcard_rounded,
-              size: 18,
-              color: palette.accent,
-            ),
+            Icon(Icons.card_giftcard_rounded, size: 18, color: palette.accent),
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Text(

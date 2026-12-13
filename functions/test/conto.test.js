@@ -26,6 +26,11 @@ test('le spese di prelievo trattenute sono un\'entrata, non un premio in meno', 
   };
 
   assert.equal(voceDelMovimento(ripresa), 'speseDiPrelievo');
+  // Com'e' scritta davvero sul registro di Stripe: senza la nostra descrizione.
+  assert.equal(
+    voceDelMovimento({ type: 'transfer_refund', amount: 100, fee: 0, description: 'REFUND FOR TRANSFER' }),
+    'speseDiPrelievo'
+  );
 
   // Due pezzi dello stesso prelievo (le spese prese da due premi) contano un prelievo solo.
   const conti = sommaIMovimenti([

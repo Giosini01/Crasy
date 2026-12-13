@@ -918,6 +918,15 @@ test('il saldo dice quanto si puo spendere adesso, e cosa e ancora in arrivo', a
     });
     assert.equal(esito.spendibileCents, 10);
     assert.equal(esito.inArrivoCents, 90);
+    // Le spese di un prelievo adesso, dette prima: primo del mese, quindi conto
+    // attivo (3 €) + bonifico (0,10 €) + lo 0,25% dei 10 centesimi, arrotondato su.
+    assert.deepEqual(esito.prelievo, {
+      disponibileCents: 10,
+      speseCents: 311,
+      primoDelMese: true,
+      minimoCents: 1000,
+    });
+    assert.equal(esito.tariffePrelievo.contoAttivoCents, 300);
     assert.equal(esito.inArrivoEntro, entro * 1000);
 
     // La data e' un di piu': senza, le cifre restano.
