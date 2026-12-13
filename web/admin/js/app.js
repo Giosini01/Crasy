@@ -12,6 +12,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { auth, chiama, frase, html, metti, pannello } from './base.js';
 import { mostraPanoramica } from './panoramica.js';
+import { mostraGuadagni } from './guadagni.js';
 import { mostraGara, mostraMissioni } from './missioni.js';
 import { mostraProve } from './prove.js';
 import { mostraPersona, mostraPersone } from './persone.js';
@@ -30,6 +31,7 @@ const $ = (id) => document.getElementById(id);
 
 const VOCI = [
   { id: 'panoramica', nome: 'Panoramica', mostra: mostraPanoramica },
+  { id: 'guadagni', nome: 'Guadagni', mostra: mostraGuadagni },
   { id: 'missioni', nome: 'Missioni', mostra: mostraMissioni },
   { id: 'prove', nome: 'Banco di prova', mostra: mostraProve },
   { id: 'persone', nome: 'Persone', mostra: mostraPersone },

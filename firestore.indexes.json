@@ -398,6 +398,29 @@
           "queryScope": "COLLECTION_GROUP"
         }
       ]
+    },
+    {
+      "comment": "La pagina Guadagni del pannello conta le missioni lanciate in un periodo dal registro dei movimenti di tutti (functions/guadagni.js): una query sul gruppo di collezioni 'ledger' per data, e per quelle l'indice a campo singolo Firestore NON lo crea da se'. Le tre voci con scope COLLECTION sono quelle automatiche, ripetute qui perche' un fieldOverride sostituisce l'automatismo invece di aggiungersi.",
+      "collectionGroup": "ledger",
+      "fieldPath": "at",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "DESCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "arrayConfig": "CONTAINS",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
     }
   ]
 }

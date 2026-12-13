@@ -825,6 +825,8 @@ module.exports = {
   contoVero,
   costoDellaVoce,
   fissePerIlPeriodo,
+  nomeDellaCommissione,
+  nomeDellExtra,
   nuovaSpesaFissa,
   servizi,
   speseStripe,

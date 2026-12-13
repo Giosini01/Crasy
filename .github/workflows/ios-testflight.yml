@@ -37,6 +37,7 @@ on:
     paths-ignore:
       - '**.md'
       - 'firestore.rules'
+      - 'firestore.indexes.json'
       - 'storage.rules'
       - 'functions/**'
       - 'web/admin/**'

@@ -79,6 +79,68 @@ function calendario(prossime) {
     : html`<p class="vuoto">Niente in programma: mancano i soldi, le missioni, o la data di partenza è dopo la fine.</p>`;
 }
 
+const STATI = {
+  vinta: 'vinta',
+  'in gara': 'in gara',
+  'in chiusura': 'si sta chiudendo',
+  tornata: 'tornata nel fondo',
+};
+
+/**
+ * **Dove sono i soldi del fondo.** Ogni euro ricaricato sta in uno di questi posti:
+ * nel saldo, in una missione ancora in gara, o in una missione vinta. Le saltate non
+ * costano niente; quelle andate a vuoto rimettono il premio nel saldo. Di una vinta il
+ * vincitore prende il 90%: il 10% resta a CRASY, sul saldo Stripe (e' ancora tuo, ma
+ * non e' piu' nel fondo). Il conto lo fa il server (`contiDelFondo`).
+ */
+function doveSonoISoldi(f) {
+  const c = f.conti;
+
+  if (!c) {
+    return '';
+  }
+
+  const riga = (nome, cents, nota = '', forte = false) => html`<tr>
+    <td>${forte ? html`<b>${nome}</b>` : nome}${nota ? html`<div class="sotto-riga">${nota}</div>` : ''}</td>
+    <td class="num">${forte ? html`<b>${euro(cents)}</b>` : euro(cents)}</td>
+  </tr>`;
+
+  return html`<article class="carta" style="margin-bottom:18px">
+    <div class="occhiello" style="margin-bottom:10px">Dove sono i soldi del fondo</div>
+    <div class="tabella-giro"><table><tbody>
+      ${riga(`Ricaricati (${numero(c.ricariche.quante)} ${c.ricariche.quante === 1 ? 'ricarica' : 'ricariche'})`, c.ricariche.lordoCents)}
+      ${riga('Commissioni di Stripe sulle ricariche', -c.ricariche.commissioniCents, 'Le prende Stripe sul pagamento con la carta.')}
+      ${riga('Entrati nel fondo', c.ricariche.nettoCents, '', true)}
+      ${riga('Nel fondo adesso', c.saldoCents, c.tornate.quante ? `Compresi ${euro(c.tornate.premiCents)} tornati da ${numero(c.tornate.quante)} ${c.tornate.quante === 1 ? 'missione andata a vuoto' : 'missioni andate a vuoto'}.` : '')}
+      ${riga(`In gara adesso (${numero(c.inGara.quante)})`, c.inGara.premiCents, 'Premi fermi in missioni aperte: se nessuno partecipa, tornano nel fondo.')}
+      ${riga(`Missioni vinte (${numero(c.vinte.quante)})`, c.vinte.premiCents, `Ai vincitori ${euro(c.vinte.aiVincitoriCents)}; il 10%, ${euro(c.vinte.restaACrasyCents)}, è rimasto a CRASY sul saldo Stripe.`)}
+      ${c.differenzaCents ? riga('Non spiegati', c.differenzaCents, 'Fondi vecchi uniti o correzioni a mano: la differenza fra entrati e dove sono.') : ''}
+    </tbody></table></div>
+    <div class="fatti" style="margin-top:12px">
+      <span>${numero(c.lanciate.quante)} missioni lanciate, ${euro(c.lanciate.premiCents)} in premi</span>
+      <span>${numero(c.saltate)} saltate: non costano niente, si salta solo il turno</span>
+    </div>
+    ${c.missioni.length
+      ? html`<details style="margin-top:12px">
+          <summary class="sotto-riga" style="cursor:pointer">Missione per missione</summary>
+          <div class="tabella-giro" style="margin-top:10px"><table>
+            <thead><tr><th>Quando</th><th>Missione</th><th>Com'è andata</th><th class="num">Premio</th></tr></thead>
+            <tbody>
+              ${c.missioni.map(
+                (m) => html`<tr>
+                  <td class="nowrap">${m.quando ? quando(m.quando) : ''}</td>
+                  <td>${m.titolo}${m.autore ? html`<div class="sotto-riga">a nome di @${m.autore}</div>` : ''}</td>
+                  <td>${STATI[m.stato] || m.stato}${m.vincitore ? html` · @${m.vincitore}` : ''}</td>
+                  <td class="num">${euro(m.premioCents)}</td>
+                </tr>`
+              )}
+            </tbody>
+          </table></div>
+        </details>`
+      : ''}
+  </article>`;
+}
+
 function saldo(f) {
   const andato = f.ricaricatiCents ? Math.min(100, Math.round((f.spesiCents / f.ricaricatiCents) * 100)) : 0;
   const quante = f.prossime.length >= 60 ? '60+' : numero(f.prossime.length);
@@ -246,6 +308,7 @@ export async function mostraAutomatiche(contenuto, parametri, ancoraQui) {
       ${testata('Automatiche', 'Il portafoglio delle missioni automatiche: lo ricarichi qui, le missioni partono da sole a nome di chi presta la faccia, e quelle andate a vuoto rimettono qui il premio.')}
       ${vecchi(f)}
       ${saldo(f)}
+      ${doveSonoISoldi(f)}
       <div class="occhiello" style="margin:22px 0 10px">In arrivo</div>
       ${calendario(f.prossime)}
       <div style="height:22px"></div>

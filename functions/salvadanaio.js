@@ -535,7 +535,70 @@ async function stato() {
       quando: millis(riga.get('quando')),
     })),
     vecchi,
+    // Dove sono i soldi: se non si riesce a leggerlo, la pagina mostra il resto.
+    conti: await conti().catch((errore) => {
+      logger.warn('conti del fondo non letti', { errore: String(errore).slice(0, 200) });
+
+      return null;
+    }),
+    saltate: fondo.saltate || 0,
   };
+}
+
+/**
+ * **Dove sono i soldi del fondo**, missione per missione: le ricariche, le missioni
+ * lanciate, quelle tornate nel fondo, quelle ancora in gara, quelle vinte. Il conto
+ * sta in `contiDelFondo` (calendario_del_fondo.js); qui si leggono le fonti.
+ */
+async function conti() {
+  const [istantanea, ricariche, lanciate, rimborsi] = await Promise.all([
+    fondoRef().get(),
+    fondoRef().collection('ricariche').get(),
+    fondoRef().collection('lanciate').get(),
+    db.collection('users').doc(CENTRALE).collection('ledger').where('kind', '==', 'refund').get(),
+  ]);
+  const fondo = istantanea.exists ? istantanea.data() : {};
+  const millis = (t) => (t && t.toMillis ? t.toMillis() : null);
+  const adesso = Date.now();
+  const gare = {};
+  const riferimenti = lanciate.docs.map((riga) => db.collection('challenges').doc(riga.id));
+
+  for (let i = 0; i < riferimenti.length; i += 100) {
+    const pezzo = riferimenti.slice(i, i + 100);
+    const letti = pezzo.length ? await db.getAll(...pezzo) : [];
+
+    for (const gara of letti) {
+      gare[gara.id] = gara.exists
+        ? {
+            esiste: true,
+            prizeStatus: String(gara.get('prizeStatus') || ''),
+            finita: millis(gara.get('endsAt')) !== null && millis(gara.get('endsAt')) <= adesso,
+            vincitore: String(gara.get('winnerUsername') || ''),
+          }
+        : { esiste: false };
+    }
+  }
+
+  return calendario.contiDelFondo({
+    saldo: fondo.fondoCents || 0,
+    saltate: fondo.saltate || 0,
+    ricariche: ricariche.docs.map((riga) => ({
+      tipo: riga.get('tipo') || 'stripe',
+      lordoCents: riga.get('lordoCents') || 0,
+      commissioneCents: riga.get('commissioneCents') || 0,
+      nettoCents: riga.get('nettoCents') || 0,
+      quando: millis(riga.get('quando')),
+    })),
+    lanciate: lanciate.docs.map((riga) => ({
+      id: riga.id,
+      titolo: riga.get('titolo') || '',
+      premioCents: riga.get('premioCents') || 0,
+      autore: riga.get('autoreUsername') || '',
+      quando: millis(riga.get('quando')),
+    })),
+    tornate: rimborsi.docs.map((riga) => String(riga.get('challengeId') || '')),
+    gare,
+  });
 }
 
 /** Le regole del fondo. Crea il fondo, spento, se non c'era. */
@@ -827,6 +890,7 @@ exports.CENTRALE = CENTRALE;
 exports.MISSIONI = MISSIONI;
 exports.lanciaUna = lanciaUna;
 exports.stato = stato;
+exports.conti = conti;
 exports.imposta = imposta;
 exports.impostaAutori = impostaAutori;
 exports.accendi = accendi;

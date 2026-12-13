@@ -30,6 +30,8 @@
  * l'AI, Firebase e le spese fisse scritte a mano.
  */
 
+const { spiegaStripe, spiegaAI, spiegaGoogle, spiegaFissa } = require('./spiegazioni');
+
 /** Dove va una riga del registro di Stripe. */
 function voceDelMovimento(movimento) {
   const tipo = String(movimento.type || '');
@@ -194,6 +196,8 @@ function contoEconomico({ guadagni, conti, spese }) {
         quante: voce.quante,
         cents: voce.cents,
         tipo: 'vero',
+        // Il perche', con i numeri: vedi `spiegazioni.js`.
+        nota: spiegaStripe(voce),
       });
     }
   } else {
@@ -202,7 +206,14 @@ function contoEconomico({ guadagni, conti, spese }) {
 
   if (spese && spese.parti) {
     if (spese.parti.ai) {
-      uscite.push({ id: 'ai', gruppo: 'AI', nome: 'Giudizi delle missioni', cents: spese.parti.ai, tipo: 'stima' });
+      uscite.push({
+        id: 'ai',
+        gruppo: 'AI',
+        nome: 'Giudizi delle missioni',
+        cents: spese.parti.ai,
+        tipo: 'stima',
+        nota: spiegaAI({ cents: spese.parti.ai, giudizi: spese.ai && spese.ai.giudizi }),
+      });
     }
 
     if (spese.parti.google === null || spese.parti.google === undefined) {
@@ -214,6 +225,7 @@ function contoEconomico({ guadagni, conti, spese }) {
         nome: 'Firebase e database',
         cents: spese.parti.google,
         tipo: spese.googleVero ? 'vero' : 'stima',
+        nota: spiegaGoogle({ stima: !spese.googleVero }),
       });
     }
 
@@ -225,6 +237,7 @@ function contoEconomico({ guadagni, conti, spese }) {
           nome: fissa.nome,
           cents: fissa.nelPeriodo,
           tipo: 'scritta da te',
+          nota: spiegaFissa({ cents: fissa.nelPeriodo, ogni: fissa.ogni, quanto: fissa.cents }),
         });
       }
     }

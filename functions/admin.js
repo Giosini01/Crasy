@@ -1016,9 +1016,16 @@ exports.adminGuadagni = onCall(
  * `adminGuadagni`, fuori dalla funzione perche' lo usa anche il conto del pannello
  * (vedi `conto.js`): un calcolo solo, letto da tutte le pagine.
  */
-async function guadagniDelPeriodo(stripe, quantiGiorni) {
-  const giorni = Math.min(Math.max(Number(quantiGiorni || 30), 1), 365);
-  const daQuando = Math.floor(Date.now() / 1000) - giorni * 24 * 60 * 60;
+async function guadagniDelPeriodo(stripe, quantiGiorni, intervallo = null) {
+  const giorni = Math.min(Math.max(Number(quantiGiorni || 30), 1), 400);
+  // **Un intervallo preciso, se c'e'** (la pagina Guadagni sceglie da un giorno a
+  // un altro); se no gli ultimi `giorni`, come sempre.
+  const daQuando = intervallo
+    ? Math.floor(intervallo.da / 1000)
+    : Math.floor(Date.now() / 1000) - giorni * 24 * 60 * 60;
+  const creati = intervallo
+    ? { gte: daQuando, lt: Math.floor(intervallo.a / 1000) }
+    : { gte: daQuando };
 
   const righe = [];
   const totali = {
@@ -1046,7 +1053,7 @@ async function guadagniDelPeriodo(stripe, quantiGiorni) {
   // la commissione e' quella vera.
   for await (const movimento of stripe.balanceTransactions.list({
     limit: 100,
-    created: { gte: daQuando },
+    created: creati,
     expand: ['data.source'],
   })) {
     if (movimento.type !== 'charge' && movimento.type !== 'payment') {

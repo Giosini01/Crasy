@@ -46,6 +46,7 @@ const { registra } = require('./registro');
 const moderazione = require('./moderazione');
 const magazzini = require('./magazzino');
 const inviti = require('./inviti');
+const guadagni = require('./guadagni');
 
 const db = admin.firestore();
 
@@ -1852,6 +1853,8 @@ const LETTURE = {
   impostazioni: leggiImpostazioni,
   registro,
   inviti: () => inviti.perIlPannello(),
+  // La pagina Guadagni: da un giorno a un altro, giorno per giorno.
+  guadagni: (dati) => guadagni.guadagniDelPeriodoScelto(dati),
 };
 
 /** Quello che scrive: riceve anche chi lo sta facendo. */

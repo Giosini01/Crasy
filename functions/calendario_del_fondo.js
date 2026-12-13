@@ -195,7 +195,91 @@ function prossime(fondo, missioni, adesso = new Date(), quante = 60) {
   return elenco;
 }
 
+/**
+ * **Dove sono i soldi del fondo.** Ogni euro ricaricato (tolte le commissioni di Stripe
+ * sulla ricarica) sta in uno di questi posti, e la somma deve tornare:
+ *
+ *   ricaricato netto = saldo del fondo + premi delle missioni ancora in gara
+ *                                     + premi delle missioni vinte
+ *
+ * Le missioni **saltate** non costano niente: si salta il turno, non si spende. Quelle
+ * **andate a vuoto** (nessuno ha partecipato) rimettono il premio nel saldo. Di una
+ * missione vinta il vincitore riceve il premio meno il dieci per cento; quel dieci per
+ * cento **resta a CRASY**, sul saldo Stripe: e' ancora tuo, ma non e' piu' nel fondo.
+ *
+ * - `ricariche`: `[{ lordoCents, commissioneCents, nettoCents, tipo, quando }]`;
+ * - `lanciate`: `[{ id, titolo, premioCents, quando, autore }]`;
+ * - `tornate`: gli identificativi delle missioni il cui premio e' tornato nel fondo;
+ * - `gare`: `{ id: { esiste, prizeStatus, finita, vincitore } }` per le lanciate.
+ */
+function contiDelFondo({ saldo = 0, saltate = 0, ricariche = [], lanciate = [], tornate = [], gare = {} }) {
+  const giaTornate = new Set(tornate);
+  const somma = (righe, campo) => righe.reduce((totale, riga) => totale + (Number(riga[campo]) || 0), 0);
+  const missioni = lanciate
+    .map((m) => {
+      const gara = gare[m.id] || { esiste: false };
+      let stato;
+
+      if (giaTornate.has(m.id) || gara.prizeStatus === 'refunded') {
+        stato = 'tornata';
+      } else if (gara.esiste && gara.prizeStatus === 'paidOut') {
+        stato = 'vinta';
+      } else if (gara.esiste && (gara.prizeStatus === 'held' || gara.prizeStatus === 'unpaid')) {
+        stato = gara.finita ? 'in chiusura' : 'in gara';
+      } else {
+        // **Cancellata dal database senza essere tornata nel fondo**: la pulizia non
+        // tocca una gara con il premio ancora fermo, quindi e' stata pagata.
+        stato = 'vinta';
+      }
+
+      const premio = Number(m.premioCents) || 0;
+      const trattenuto = stato === 'vinta' ? Math.floor(premio / 10) : 0;
+
+      return {
+        ...m,
+        premioCents: premio,
+        stato,
+        vincitore: gara.vincitore || '',
+        alVincitoreCents: stato === 'vinta' ? premio - trattenuto : 0,
+        restaACrasyCents: trattenuto,
+      };
+    })
+    .sort((x, y) => (y.quando || 0) - (x.quando || 0));
+
+  const per = (stati) => missioni.filter((m) => stati.includes(m.stato));
+  const vinte = per(['vinta']);
+  const inGara = per(['in gara', 'in chiusura']);
+  const tornateDavvero = per(['tornata']);
+  const nettoRicaricato = somma(ricariche, 'nettoCents');
+  const dentro = saldo + somma(inGara, 'premioCents') + somma(vinte, 'premioCents');
+
+  return {
+    ricariche: {
+      quante: ricariche.length,
+      lordoCents: somma(ricariche, 'lordoCents'),
+      commissioniCents: somma(ricariche, 'commissioneCents'),
+      nettoCents: nettoRicaricato,
+    },
+    lanciate: { quante: missioni.length, premiCents: somma(missioni, 'premioCents') },
+    saltate,
+    vinte: {
+      quante: vinte.length,
+      premiCents: somma(vinte, 'premioCents'),
+      aiVincitoriCents: somma(vinte, 'alVincitoreCents'),
+      restaACrasyCents: somma(vinte, 'restaACrasyCents'),
+    },
+    inGara: { quante: inGara.length, premiCents: somma(inGara, 'premioCents') },
+    tornate: { quante: tornateDavvero.length, premiCents: somma(tornateDavvero, 'premioCents') },
+    saldoCents: saldo,
+    // Quello che non torna: fondi vecchi uniti, correzioni a mano. Zero quando i conti
+    // tornano al centesimo.
+    differenzaCents: nettoRicaricato - dentro,
+    missioni,
+  };
+}
+
 module.exports = {
+  contiDelFondo,
   ORARI,
   MASSIMO_AL_GIORNO,
   ORE_DI_LANCIO,

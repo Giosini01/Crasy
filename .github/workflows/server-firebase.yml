@@ -112,10 +112,40 @@ jobs:
         #
         # Serve che la chiave abbia i ruoli "Service Account User" e "Cloud
         # Functions Admin": senza, qui si ferma con un errore che lo dice.
+        #
+        # **Chi resta indietro si riprova, da solo.** Cento funzioni aggiornate
+        # insieme superano il limite di Google sulle modifiche al minuto (429): il
+        # 13 dicembre tre funzioni pianificate sono rimaste senza il permesso di
+        # chiamata, il deploy si e' fermato e i passaggi dopo — il menu delle
+        # missioni compreso — non sono partiti. Si legge dal registro quali sono
+        # fallite e si rimandano solo quelle, dopo un minuto e mezzo. Nominate in
+        # `--only` non vengono saltate anche se il codice e' lo stesso, quindi il
+        # permesso si rimette. Se l'errore non e' di una funzione sola, ci si ferma.
         env:
           PROGETTO: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
-          firebase deploy             --only functions             --project "$PROGETTO"             --non-interactive             --force
+          set -o pipefail
+          SOLO=functions
+
+          for TENTATIVO in 1 2 3; do
+            if firebase deploy --only "$SOLO" --project "$PROGETTO" --non-interactive --force 2>&1 | tee "$RUNNER_TEMP/deploy.log"; then
+              exit 0
+            fi
+
+            RIMASTE=$(sed -n '/Functions deploy had errors with the following functions:/,/^ *$/p' "$RUNNER_TEMP/deploy.log" \
+              | grep -oE '^[[:space:]]+[A-Za-z0-9_-]+\(' | tr -d ' \t(' | sort -u)
+
+            if [ -z "$RIMASTE" ]; then
+              echo "Il deploy non e' fallito per una funzione sola: non si riprova."
+              exit 1
+            fi
+
+            SOLO=$(echo "$RIMASTE" | sed 's/^/functions:/' | paste -sd, -)
+            echo "Tentativo $TENTATIVO fallito per: $SOLO. Si riprova fra 90 secondi."
+            sleep 90
+          done
+
+          exit 1
 
       - name: Regole dei magazzini delle foto
         # Le stesse regole per tutti e due i magazzini — quello di partenza e
