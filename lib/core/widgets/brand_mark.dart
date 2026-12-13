@@ -18,7 +18,6 @@ class CrasyWordmark extends StatelessWidget {
     this.size = header,
     this.alignment = Alignment.centerLeft,
     this.onDark = false,
-    this.seme = '',
     super.key,
   });
 
@@ -48,13 +47,13 @@ class CrasyWordmark extends StatelessWidget {
   /// schermo senza che nessuno gliel'avesse chiesto.
   final Alignment alignment;
 
-  /// **Di che pagina e' il marchio**: a Natale ogni scheda ha la sua
-  /// decorazione accanto, non sempre la stessa. Vedi `decoraMarchio`.
-  final String seme;
-
+  /// **Il segno e basta, senza decorazioni di stagione.** Queste stanno solo
+  /// nella barra in cima alle schede (`CrasyHeader`): attaccate qui finivano
+  /// dappertutto, e nella teca del trofeo che gira l'albero di Natale usciva
+  /// dal vetro, perche' allargava una scritta misurata per starci dentro.
   @override
   Widget build(BuildContext context) {
-    final segno = Image.asset(
+    return Image.asset(
       onDark
           ? 'assets/brand/crasy-wordmark-dark.png'
           : 'assets/brand/crasy-wordmark.png',
@@ -64,8 +63,6 @@ class CrasyWordmark extends StatelessWidget {
       filterQuality: FilterQuality.medium,
       semanticLabel: 'CRASY',
     );
-
-    return context.stagione.decoraMarchio(segno, misura: size, seme: seme);
   }
 }
 
@@ -85,7 +82,8 @@ class CrasyWordmark extends StatelessWidget {
 class CrasyHeader extends StatelessWidget {
   const CrasyHeader({this.middle, this.action, this.seme = '', super.key});
 
-  /// Di che scheda e': vedi `CrasyWordmark.seme`.
+  /// **Di che scheda e'**: a Natale ogni scheda ha la sua decorazione accanto
+  /// al marchio, non sempre la stessa. Vedi `decoraMarchio`.
   final String seme;
 
   /// Cosa sta **in mezzo**, fra il marchio e i comandi.
@@ -115,7 +113,13 @@ class CrasyHeader extends StatelessWidget {
       height: height,
       child: Row(
         children: [
-          CrasyWordmark(seme: seme),
+          // La decorazione di stagione va qui e solo qui: in una riga con tutto
+          // lo spazio che serve, non dentro un trofeo o una figurina.
+          context.stagione.decoraMarchio(
+            const CrasyWordmark(),
+            misura: CrasyWordmark.header,
+            seme: seme,
+          ),
           const Spacer(),
           ?middle,
           const Spacer(),
@@ -258,7 +262,7 @@ class EyebrowLabel extends StatelessWidget {
 class CrasyHeaderBar extends StatelessWidget {
   const CrasyHeaderBar({this.middle, this.action, this.seme = '', super.key});
 
-  /// Di che scheda e': vedi `CrasyWordmark.seme`.
+  /// Di che scheda e': vedi `CrasyHeader.seme`.
   final String seme;
 
   /// Cosa sta in mezzo, fra il marchio e i comandi. Vedi [CrasyHeader.middle].

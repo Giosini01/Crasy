@@ -3,6 +3,7 @@ import 'package:crasy/core/theme/app_theme.dart';
 import 'package:crasy/core/theme/seasons/season.dart';
 import 'package:crasy/core/theme/seasons/season_skin.dart';
 import 'package:crasy/core/widgets/app_background.dart';
+import 'package:crasy/core/widgets/brand_mark.dart';
 import 'package:crasy/core/widgets/crasy_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -242,6 +243,90 @@ void main() {
       await tester.tap(find.text('PARTECIPA'));
 
       expect(premuto, isTrue);
+    });
+
+    testWidgets('a Natale la scritta CRASY resta pulita, anche nel trofeo', (
+      tester,
+    ) async {
+      Season.fissata = Season.natale;
+      addTearDown(() => Season.fissata = Season.base);
+
+      // La scritta da sola e' quella della teca del trofeo e delle figurine:
+      // misurata per starci dentro. L'albero accanto la allargava e usciva dal
+      // vetro mentre la coppa girava.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: const Center(child: CrasyWordmark(size: 30)),
+        ),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byType(Center),
+          matching: find.byType(CustomPaint),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a Natale il premio sta sul cartellino, fuori stagione no', (
+      tester,
+    ) async {
+      const stile = TextStyle(fontSize: 64);
+
+      // Fuori stagione il premio e' quello di sempre: chi chiama lo scrive lui.
+      expect(SeasonSkin.nessuna.vestiPremio('5 EUR', stile: stile), isNull);
+
+      final vestito = SeasonSkin.perStagione(
+        Season.natale,
+      ).vestiPremio('5 EUR', stile: stile);
+
+      expect(vestito, isNotNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Center(child: vestito),
+        ),
+      );
+
+      // La cifra c'e' ancora, scritta per intero: il cartellino la porta.
+      expect(find.text('5 EUR'), findsOneWidget);
+    });
+
+    testWidgets('a Natale il nastro sulla barra in fondo non ferma i tocchi', (
+      tester,
+    ) async {
+      var toccato = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            bottomNavigationBar: SeasonSkin.perStagione(Season.natale)
+                .decoraBarra(
+                  SizedBox(
+                    key: const Key('barra'),
+                    height: 56,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => toccato = true,
+                      child: const Center(child: Text('scheda')),
+                    ),
+                  ),
+                ),
+          ),
+        ),
+      );
+
+      // Il filetto sta sopra la barra: se fermasse i tocchi, il bordo alto
+      // delle cinque schede sarebbe morto per tutto il mese.
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(const Key('barra'))) + const Offset(40, 1),
+      );
+
+      expect(toccato, isTrue);
     });
 
     testWidgets('la ragnatela non si mangia i tocchi', (tester) async {

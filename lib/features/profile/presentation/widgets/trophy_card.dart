@@ -4,6 +4,7 @@ import 'package:crasy/core/constants/app_routes.dart';
 import 'package:crasy/core/theme/app_palette.dart';
 import 'package:crasy/core/theme/app_radius.dart';
 import 'package:crasy/core/theme/app_spacing.dart';
+import 'package:crasy/core/theme/seasons/season_skin.dart';
 import 'package:crasy/core/utils/app_date_utils.dart';
 import 'package:crasy/core/utils/app_money.dart';
 import 'package:crasy/core/widgets/brand_mark.dart';
@@ -2214,7 +2215,7 @@ class _Showcase extends StatelessWidget {
                 ),
               );
 
-        return Stack(
+        final teca = Stack(
           children: [
             Positioned.fill(
               child: CustomPaint(
@@ -2249,6 +2250,9 @@ class _Showcase extends StatelessWidget {
             if (dietro && targa != null) targa,
           ],
         );
+
+        // Di stagione, qualcosa alla base della teca: a Natale un fiocco.
+        return context.stagione.decoraTeca(teca, larghezza: w, altezza: h);
       },
     );
   }

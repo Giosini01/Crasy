@@ -99,14 +99,21 @@ class ChallengeCard extends ConsumerWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(
-                          challenge.prizeLabel,
-                          maxLines: 1,
-                          softWrap: false,
-                          style: texts.displayLarge?.copyWith(
-                            color: palette.accent,
-                          ),
-                        ),
+                        // Di stagione il premio si veste (a Natale, un
+                        // cartellino da regalo); fuori stagione e' questo.
+                        child:
+                            context.stagione.vestiPremio(
+                              challenge.prizeLabel,
+                              stile: texts.displayLarge,
+                            ) ??
+                            Text(
+                              challenge.prizeLabel,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: texts.displayLarge?.copyWith(
+                                color: palette.accent,
+                              ),
+                            ),
                       ),
                     ),
                     // **Qui c'era GLOBAL, in grigio, su quasi ogni gara.**

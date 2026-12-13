@@ -239,12 +239,19 @@ class _Body extends ConsumerWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    challenge.prizeLabel,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: texts.displayLarge?.copyWith(color: palette.accent),
-                  ),
+                  child:
+                      context.stagione.vestiPremio(
+                        challenge.prizeLabel,
+                        stile: texts.displayLarge,
+                      ) ??
+                      Text(
+                        challenge.prizeLabel,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: texts.displayLarge?.copyWith(
+                          color: palette.accent,
+                        ),
+                      ),
                 ),
               ),
               // Come sulla scheda: al posto di GLOBAL, che c'era sempre e non

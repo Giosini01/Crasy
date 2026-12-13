@@ -1,6 +1,7 @@
 import 'package:crasy/core/constants/app_routes.dart';
 import 'package:crasy/core/theme/app_palette.dart';
 import 'package:crasy/core/theme/app_spacing.dart';
+import 'package:crasy/core/theme/seasons/season_skin.dart';
 import 'package:crasy/core/widgets/count_dot.dart';
 import 'package:crasy/features/challenges/presentation/pages/challenges_page.dart';
 import 'package:crasy/features/challenges/presentation/pages/winners_page.dart';
@@ -206,7 +207,9 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
-      bottomNavigationBar: _NavBar(selected: _index, onTap: _onTapped),
+      bottomNavigationBar: context.stagione.decoraBarra(
+        _NavBar(selected: _index, onTap: _onTapped),
+      ),
     );
   }
 }

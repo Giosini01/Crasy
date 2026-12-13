@@ -118,6 +118,28 @@ abstract class SeasonSkin {
     required double misura,
     String seme = '',
   }) => marchio;
+
+  /// Cosa sta attorno alla **teca del trofeo che gira**. [larghezza] e
+  /// [altezza] sono quelle della teca, per stare in proporzione con lei. Chi
+  /// decora lascia passare i tocchi: la teca si gira trascinandola.
+  Widget decoraTeca(
+    Widget teca, {
+    required double larghezza,
+    required double altezza,
+  }) => teca;
+
+  /// Un segno sulla **barra delle schede in fondo**. Chi decora lascia passare
+  /// i tocchi: sono i tasti con cui si cambia scheda.
+  Widget decoraBarra(Widget barra) => barra;
+
+  /// **Il premio di una missione, vestito**: a Natale la cifra sta su un
+  /// cartellino da regalo. [premio] e' la cifra gia' scritta ("5 EUR"),
+  /// [stile] quello con cui si scrive di solito.
+  ///
+  /// Torna `null` quando la stagione non lo veste, e chi chiama scrive il
+  /// premio di sempre (`stagione ?? originale`): fuori stagione e' la stessa
+  /// riga di prima.
+  Widget? vestiPremio(String premio, {required TextStyle? stile}) => null;
 }
 
 class _NessunaStagione extends SeasonSkin {
