@@ -270,29 +270,31 @@ void main() {
       );
     });
 
-    testWidgets('a Natale il premio sta sul cartellino, fuori stagione no', (
+    testWidgets('il premio sta sul cartellino in ogni stagione', (
       tester,
     ) async {
       const stile = TextStyle(fontSize: 64);
 
-      // Fuori stagione il premio e' quello di sempre: chi chiama lo scrive lui.
-      expect(SeasonSkin.nessuna.vestiPremio('5 EUR', stile: stile), isNull);
+      // Dal 16 dicembre 2026 il cartellino e' di tutto l'anno, non solo di
+      // Natale.
+      for (final pelle in [
+        SeasonSkin.nessuna,
+        SeasonSkin.perStagione(Season.natale),
+      ]) {
+        final vestito = pelle.vestiPremio('5 EUR', stile: stile);
 
-      final vestito = SeasonSkin.perStagione(
-        Season.natale,
-      ).vestiPremio('5 EUR', stile: stile);
+        expect(vestito, isNotNull);
 
-      expect(vestito, isNotNull);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Center(child: vestito),
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(),
-          home: Center(child: vestito),
-        ),
-      );
-
-      // La cifra c'e' ancora, scritta per intero: il cartellino la porta.
-      expect(find.text('5 EUR'), findsOneWidget);
+        // La cifra c'e' ancora, scritta per intero: il cartellino la porta.
+        expect(find.text('5 EUR'), findsOneWidget);
+      }
     });
 
     testWidgets('a Natale il nastro sulla barra in fondo non ferma i tocchi', (

@@ -2,6 +2,7 @@ import 'package:crasy/core/theme/app_palette.dart';
 import 'package:crasy/core/theme/seasons/christmas_skin.dart';
 import 'package:crasy/core/theme/seasons/halloween_skin.dart';
 import 'package:crasy/core/theme/seasons/season.dart';
+import 'package:crasy/core/widgets/cartellino_premio.dart';
 import 'package:flutter/material.dart';
 
 /// **Quello che una stagione ha il permesso di cambiare.**
@@ -132,14 +133,15 @@ abstract class SeasonSkin {
   /// i tocchi: sono i tasti con cui si cambia scheda.
   Widget decoraBarra(Widget barra) => barra;
 
-  /// **Il premio di una missione, vestito**: a Natale la cifra sta su un
-  /// cartellino da regalo. [premio] e' la cifra gia' scritta ("5 EUR"),
-  /// [stile] quello con cui si scrive di solito.
+  /// **Il premio di una missione, vestito**: la cifra sta su un cartellino
+  /// rosso, in ogni stagione (dal 16 dicembre 2026; prima solo a Natale).
+  /// [premio] e' la cifra gia' scritta ("5 EUR"), [stile] quello con cui si
+  /// scrive di solito.
   ///
-  /// Torna `null` quando la stagione non lo veste, e chi chiama scrive il
-  /// premio di sempre (`stagione ?? originale`): fuori stagione e' la stessa
-  /// riga di prima.
-  Widget? vestiPremio(String premio, {required TextStyle? stile}) => null;
+  /// Una stagione puo' ancora vestirlo a modo suo sovrascrivendo questo; se
+  /// tornasse `null`, chi chiama scrive la cifra rossa di prima.
+  Widget? vestiPremio(String premio, {required TextStyle? stile}) =>
+      cartellinoPremio(premio, stile: stile);
 }
 
 class _NessunaStagione extends SeasonSkin {

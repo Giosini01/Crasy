@@ -135,40 +135,8 @@ class ChristmasSkin extends SeasonSkin {
     );
   }
 
-  /// **Il premio sul cartellino di un regalo**: la cifra in bianco su un
-  /// cartellino rosso, con la punta e il buco a sinistra.
-  ///
-  /// Piu' piccola del premio di sempre: il cartellino rosso pieno e' gia' la
-  /// cosa che si vede per prima, e alla misura intera diventerebbe un blocco.
-  /// Chi la mostra la stringe ancora se non ci sta (`FittedBox`).
-  @override
-  Widget vestiPremio(String premio, {required TextStyle? stile}) {
-    final grande = (stile?.fontSize ?? 64) * 0.66;
-    final spaziatura = (stile?.letterSpacing ?? 0) * 0.66;
-
-    return CustomPaint(
-      painter: const _Cartellino(),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          grande * 0.78,
-          grande * 0.14,
-          grande * 0.38,
-          grande * 0.14,
-        ),
-        child: Text(
-          premio,
-          maxLines: 1,
-          softWrap: false,
-          style: stile?.copyWith(
-            color: const Color(0xFFFFFFFF),
-            fontSize: grande,
-            letterSpacing: spaziatura,
-            height: 1.1,
-          ),
-        ),
-      ),
-    );
-  }
+  // Il premio sul cartellino non e' piu' solo di Natale: e' di ogni stagione.
+  // Vedi `cartellinoPremio` e `SeasonSkin.vestiPremio`.
 
   /// **Il fiocco alla base della teca**, davanti, che non gira con lei: e'
   /// appoggiato sul ripiano. Il marchio dentro la teca resta pulito.
@@ -301,41 +269,4 @@ class _Fiocco extends CustomPainter {
 
   @override
   bool shouldRepaint(_Fiocco vecchio) => false;
-}
-
-/// **Il cartellino di un regalo**, grande quanto il premio che ci sta sopra:
-/// rosso, la punta a sinistra, il buco bianco dove passerebbe lo spago, gli
-/// angoli di destra appena arrotondati.
-class _Cartellino extends CustomPainter {
-  const _Cartellino();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final punta = h * 0.36;
-    final raggio = h * 0.12;
-
-    canvas
-      ..drawPath(
-        Path()
-          ..moveTo(0, h / 2)
-          ..lineTo(punta, 0)
-          ..lineTo(w - raggio, 0)
-          ..quadraticBezierTo(w, 0, w, raggio)
-          ..lineTo(w, h - raggio)
-          ..quadraticBezierTo(w, h, w - raggio, h)
-          ..lineTo(punta, h)
-          ..close(),
-        Paint()..color = const Color(0xFFFA0000),
-      )
-      ..drawCircle(
-        Offset(h * 0.42, h / 2),
-        h * 0.075,
-        Paint()..color = const Color(0xFFFFFFFF),
-      );
-  }
-
-  @override
-  bool shouldRepaint(_Cartellino vecchio) => false;
 }
